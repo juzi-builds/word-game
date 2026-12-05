@@ -14,10 +14,10 @@
     <p class="tagline">Triangulate the hidden word — a word game played on a map of meaning, not letters.</p>
   </div>
   <div class="header-chips">
-    <span class="chip" id="mode-label">Daily Atlas</span>
     <span class="chip" id="streak-chip">No streak yet</span>
     <span class="chip" id="best-chip">Best: —</span>
     <span class="chip" id="bonus-chip">Spread your first 3 guesses for +100</span>
+    <span class="chip" id="trail-chip" hidden>Trail banked +0</span>
   </div>
   <div class="mode-switch" role="group" aria-label="Game mode">
     <button type="button" id="mode-daily" class="mode-btn mode-active">Daily Atlas</button>
@@ -33,7 +33,7 @@
         <li>A secret word hides on this <strong>atlas of meaning</strong> — near its kin, far from strangers. <em>dog</em> lives beside <em>cat</em>; <em>computer</em> is oceans away.</li>
         <li><strong>Type any charted word</strong>, press <kbd>Enter</kbd>. Your guess drops a glowing <strong>ring-band</strong>: the hidden word lies <strong>inside it</strong>, at that meaning-distance.</li>
         <li>Bands cross in lens-shaped patches. <strong>Three or four corner the word</strong> to a handful of names. Spread early guesses wide, like a surveyor.</li>
-        <li>Find it in <strong>12 guesses</strong>. Fewer guesses score more; hints cost points.</li>
+        <li>Find it in <strong>12 guesses</strong>. Closer-each-time <strong>trails</strong> and a fast finish earn bonuses; hints cost points.</li>
       </ol>
       <p class="controls-line">Controls: type · <kbd>↑</kbd><kbd>↓</kbd> pick · <kbd>Enter</kbd> guess · click a chip.</p>
     </section>
@@ -42,6 +42,7 @@
       <div class="pips-row">
         <span class="pips-label">Guesses</span>
         <span id="guess-pips" class="pips"></span>
+        <span id="round-timer" class="round-timer" aria-label="Round time">⏱ 0:00</span>
       </div>
       <div class="input-wrap">
         <input id="guess-input" type="text" placeholder="Type a charted word… e.g. ocean" autocomplete="off" aria-label="Your guess">

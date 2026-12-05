@@ -11,9 +11,11 @@ the map. Every guess drops a glowing ring-band around your word — the hidden
 word lies inside that band, at that meaning-distance. Bands cross in
 lens-shaped patches; three or four corner the word to a handful of names.
 Spread your first guesses like a surveyor, watch the bands converge, and find
-it within 12 guesses. Daily word with a
-streak, free play, warmth feedback on every guess, costly hints, and a
-triangulation bonus for wide anchors.
+it within 12 guesses. Scoring rewards craft: a triangulation bonus for wide
+anchors, a trail bonus for guesses that keep landing closer, and a speed
+bonus for a fast finish — all itemised on the end screen next to your
+best-rounds leaderboard. Daily word with a streak, free play, warmth
+feedback on every guess, a round clock, and costly hints.
 
 ## Run it
 

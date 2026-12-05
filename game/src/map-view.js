@@ -114,7 +114,7 @@ function drawGuessRing(svg, guess, isLatest) {
     cx: guess.x,
     cy: guess.y,
     r: guess.ringRadius,
-    class: 'guess-ring',
+    class: isLatest && !guess.correct ? 'guess-ring latest' : 'guess-ring',
     stroke: color,
   });
   svg.appendChild(ring);
@@ -150,7 +150,22 @@ function drawTargetStar(svg, game) {
     transform: `translate(${x} ${y})`,
   });
   svg.appendChild(star);
-  svg.appendChild(el('text', { x, y: y + 5.6, class: 'target-label', 'text-anchor': 'middle' }, word.toUpperCase()));
+  // Southern stars label above, so the end panel never hides the name.
+  svg.appendChild(el('text', { x, y: y > 45 ? y - 4.6 : y + 5.6, class: 'target-label', 'text-anchor': 'middle' }, word.toUpperCase()));
+  if (game.status === 'won') {
+    // A little starburst: sparks fly out from the star when the word is found.
+    for (let i = 0; i < 10; i += 1) {
+      const angle = (i / 10) * Math.PI * 2;
+      const spark = el('circle', {
+        cx: x,
+        cy: y,
+        r: 0.55,
+        class: 'burst-dot',
+        style: `--dx:${(Math.cos(angle) * 7).toFixed(2)}px;--dy:${(Math.sin(angle) * 7).toFixed(2)}px`,
+      });
+      svg.appendChild(spark);
+    }
+  }
 }
 
 /**

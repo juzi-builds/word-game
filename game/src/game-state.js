@@ -27,7 +27,7 @@ export function ringRadiusOf(distance) {
 }
 
 /** Start a round hiding `target` (a word record). Mode is 'daily' or 'free'. */
-export function createGame(target, mode) {
+export function createGame(target, mode, options = {}) {
   return {
     target,
     mode,
@@ -35,8 +35,37 @@ export function createGame(target, mode) {
     hintsUsed: { zone: false, letter: false },
     status: 'playing', // 'playing' | 'won' | 'lost' | 'given-up'
     score: 0,
+    scoreBreakdown: null,
     bonusAwarded: false,
+    startedAt: options.now ?? null,
+    elapsedMs: options.elapsedMs ?? null,
+    trail: { current: 0, banked: 0 },
   };
+}
+
+// A trail: each guess that lands closer than every guess before it extends
+// the trail and banks points (step 1 = 25, step 2 = 50, …). A guess that
+// does not beat your best ends the trail, but banked points stay banked.
+export function trailBonusForStep(step) {
+  return 25 * step;
+}
+
+// Finishing fast earns a surveyor's bonus.
+export function timeBonusFor(elapsedMs) {
+  if (elapsedMs == null) return 0;
+  if (elapsedMs <= 90_000) return 75;
+  if (elapsedMs <= 180_000) return 40;
+  if (elapsedMs <= 300_000) return 15;
+  return 0;
+}
+
+/** "1:24" from milliseconds, for the round clock. */
+export function formatElapsed(elapsedMs) {
+  if (elapsedMs == null) return '0:00';
+  const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
 /** Closeness of a guess as a percentage: 100 is the word itself, 0 is the far shore. */
@@ -59,7 +88,7 @@ export function warmthWord(closeness) {
  * Play one guess. Returns { ok, reason, guess } — ok is false with a player-facing
  * reason when the word is not charted, already guessed, or the round is over.
  */
-export function submitGuess(game, rawWord) {
+export function submitGuess(game, rawWord, nowMs = null) {
   if (game.status !== 'playing') return { ok: false, reason: 'This round is over — start a new one.' };
   const word = String(rawWord || '').trim().toLowerCase();
   const record = WORD_BY_NAME.get(word);
@@ -77,12 +106,28 @@ export function submitGuess(game, rawWord) {
     ringRadius: ringRadiusOf(distance),
     closeness: word === game.target.word ? 100 : closenessOf(distance),
     correct: word === game.target.word,
+    trailStep: 0,
   };
+
+  // Trail bookkeeping: beating your previous best extends the trail.
+  const previousBest = bestGuess(game);
+  if (previousBest && guess.closeness > previousBest.closeness) {
+    game.trail.current += 1;
+    guess.trailStep = game.trail.current;
+    game.trail.banked += trailBonusForStep(game.trail.current);
+  } else if (previousBest) {
+    game.trail.current = 0;
+  }
+
   game.guesses.push(guess);
 
   if (guess.correct) {
     game.status = 'won';
-    game.score = scoreForWin(game);
+    if (game.elapsedMs == null && game.startedAt != null && nowMs != null) {
+      game.elapsedMs = nowMs - game.startedAt;
+    }
+    game.scoreBreakdown = scoreBreakdownFor(game);
+    game.score = game.scoreBreakdown.total;
   } else if (game.guesses.length >= MAX_GUESSES) {
     game.status = 'lost';
     game.score = 0;
@@ -121,11 +166,28 @@ export function triangulationBonus(game) {
   return spread >= 35 ? TRIANGULATION_BONUS : 0;
 }
 
-/** Score for a win: 1000, minus 70 per extra guess, minus hints, plus the bonus. */
+/** Score for a win: 1000, minus 70 per extra guess, minus hints, plus bonuses. */
 export function scoreForWin(game) {
+  return scoreBreakdownFor(game).total;
+}
+
+/** The win score, itemised: what the end screen shows the player. */
+export function scoreBreakdownFor(game) {
   const hintCost = (game.hintsUsed.zone ? HINT_ZONE_COST : 0) + (game.hintsUsed.letter ? HINT_LETTER_COST : 0);
-  const raw = 1000 - 70 * (game.guesses.length - 1) - hintCost + triangulationBonus(game);
-  return Math.max(100, raw);
+  const breakdown = {
+    base: 1000,
+    guessPenalty: 70 * (game.guesses.length - 1),
+    hintCost,
+    triangulation: triangulationBonus(game),
+    trail: game.trail.banked,
+    time: timeBonusFor(game.elapsedMs),
+  };
+  breakdown.total = Math.max(
+    100,
+    breakdown.base - breakdown.guessPenalty - breakdown.hintCost
+      + breakdown.triangulation + breakdown.trail + breakdown.time,
+  );
+  return breakdown;
 }
 
 /** Buy a hint ('zone' or 'letter'); returns the revealed text, or null if spent. */
@@ -144,13 +206,12 @@ export function giveUp(game) {
   if (game.status === 'playing') game.status = 'given-up';
 }
 
-/** A surveyor's title for a finished round, by guesses used. */
+/** A surveyor's title for a finished round, by score earned. */
 export function ratingTitle(game) {
   if (game.status !== 'won') return 'Still charting';
-  const n = game.guesses.length;
-  if (n <= 3) return 'Master Cartographer';
-  if (n <= 5) return 'Surveyor';
-  if (n <= 8) return 'Explorer';
+  if (game.score >= 900) return 'Master Cartographer';
+  if (game.score >= 700) return 'Surveyor';
+  if (game.score >= 450) return 'Explorer';
   return 'Wanderer';
 }
 
@@ -162,6 +223,7 @@ export function feedbackLine(game, guess) {
   const zone = zoneById(guess.zone);
   const parts = [`${guess.word} is ${warmthWord(guess.closeness)} (${guess.closeness}%).`];
   if (game.guesses.length === 1) parts.push('Your first ring is on the map.');
+  else if (guess.trailStep > 0) parts.push(`Closer — trail ×${guess.trailStep}, +${trailBonusForStep(guess.trailStep)} banked.`);
   else if (best && best.word === guess.word) parts.push('Your closest yet.');
   else if (best) parts.push(`Your best is still ${best.word} at ${best.closeness}%.`);
   parts.push(`Its ring-band leaves ${remaining} ${remaining === 1 ? 'word' : 'words'} possible.`);

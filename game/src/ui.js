@@ -3,7 +3,7 @@
 // tell a player exactly how the round is going.
 
 import { zoneById } from './atlas-data.js';
-import { MAX_GUESSES, bestGuess, ratingTitle, remainingCandidates, triangulationBonus, warmthWord } from './game-state.js';
+import { MAX_GUESSES, bestGuess, formatElapsed, ratingTitle, remainingCandidates, triangulationBonus, warmthWord } from './game-state.js';
 import { ringColorForCloseness } from './map-view.js';
 
 /** The guess history, closest first, each with a warmth bar and its zone. */
@@ -15,7 +15,7 @@ export function renderHistory(listEl, game) {
     item.className = 'history-row';
     const color = ringColorForCloseness(guess.closeness);
     item.innerHTML = `
-      <span class="history-word">${guess.word}</span>
+      <span class="history-word">${guess.word}${guess.trailStep > 0 ? ` <span class="history-trail">🔥×${guess.trailStep}</span>` : ''}</span>
       <span class="history-zone">${zoneById(guess.zone).name}</span>
       <span class="history-bar"><span style="width:${guess.closeness}%;background:${color}"></span></span>
       <span class="history-score" style="color:${color}">${guess.closeness}% ${warmthWord(guess.closeness)}</span>`;
@@ -82,17 +82,54 @@ export function showMessage(el, text, kind = 'info') {
 
 /** The score, streak and mode readouts in the header. */
 export function renderHeader(els, game, streak) {
-  els.modeLabel.textContent = game.mode === 'daily' ? 'Daily Atlas' : 'Free Play';
   els.streak.textContent = streak > 0 ? `🔥 ${streak}-day streak` : 'No streak yet';
   const best = bestGuess(game);
   els.best.textContent = best ? `Best: ${best.word} ${best.closeness}%` : 'Best: —';
   const bonus = triangulationBonus(game);
-  els.bonus.textContent = bonus > 0 ? `Triangulation bonus +${bonus}` : 'Spread your first 3 guesses for +100';
+  els.bonus.textContent = bonus > 0 ? `Triangulation +${bonus}` : 'Spread 3 guesses for +100';
   els.bonus.classList.toggle('bonus-on', bonus > 0);
+  if (els.trail) {
+    const { current, banked } = game.trail;
+    els.trail.hidden = banked === 0;
+    els.trail.textContent = current > 0 ? `🔥 Trail ×${current} · +${banked}` : `Trail banked +${banked}`;
+    els.trail.classList.toggle('trail-live', current > 0);
+  }
+}
+
+/** The score itemised, so a player sees exactly what each choice earned. */
+function breakdownHtml(game) {
+  const b = game.scoreBreakdown;
+  if (!b) return '';
+  const rows = [
+    ['Base', b.base],
+    [`Guesses (${game.guesses.length})`, -b.guessPenalty],
+    ['Triangulation bonus', b.triangulation],
+    ['Trail bonus', b.trail],
+    [`Speed (${formatElapsed(game.elapsedMs)})`, b.time],
+    ['Hints', -b.hintCost],
+  ].filter(([, value]) => value !== 0);
+  const lines = rows.map(([label, value]) => `
+      <div class="breakdown-row"><span>${label}</span><span>${value > 0 ? '+' : ''}${value}</span></div>`).join('');
+  return `<div class="breakdown">${lines}
+      <div class="breakdown-row breakdown-total"><span>Score</span><span>${b.total}</span></div>
+    </div>`;
+}
+
+/** Your best rounds on this device, newest triumph highlighted. */
+function leaderboardHtml(leaderboard, highlightIndex) {
+  if (!leaderboard || leaderboard.length === 0) return '';
+  const rows = leaderboard.map((entry, i) => `
+      <div class="leaderboard-row${i === highlightIndex ? ' leaderboard-new' : ''}">
+        <span class="leaderboard-rank">${i + 1}</span>
+        <span class="leaderboard-word">${entry.word}</span>
+        <span class="leaderboard-meta">${entry.guesses} guesses · ${formatElapsed(entry.elapsedMs)} · ${entry.mode}</span>
+        <span class="leaderboard-score">${entry.score}</span>
+      </div>`).join('');
+  return `<div class="leaderboard"><h3>Best rounds</h3>${rows}</div>`;
 }
 
 /** The end-of-round panel: the word, the score, the title, and what to do next. */
-export function renderEndScreen(panelEl, game) {
+export function renderEndScreen(panelEl, game, leaderboard = [], highlightIndex = -1) {
   const won = game.status === 'won';
   const zone = zoneById(game.target.zone);
   const progression = game.guesses.map((g) => `${g.word} ${g.closeness}%`).join(' → ');
@@ -100,8 +137,12 @@ export function renderEndScreen(panelEl, game) {
     <h2>${won ? '🎉 Word found!' : 'The word slips away…'}</h2>
     <p class="end-word">The hidden word was <strong>${game.target.word}</strong>, in ${zone.name}.</p>
     <p class="end-stats">${won
-      ? `Found in ${game.guesses.length} ${game.guesses.length === 1 ? 'guess' : 'guesses'} · Score <strong>${game.score}</strong> · ${ratingTitle(game)}`
+      ? `Found in ${game.guesses.length} ${game.guesses.length === 1 ? 'guess' : 'guesses'} · ${formatElapsed(game.elapsedMs)} · ${ratingTitle(game)}`
       : `Best guess: ${bestGuess(game) ? `${bestGuess(game).word} at ${bestGuess(game).closeness}%` : 'none'}`}</p>
+    <div class="end-columns">
+      ${won ? breakdownHtml(game) : ''}
+      ${leaderboardHtml(leaderboard, highlightIndex)}
+    </div>
     <p class="end-path">${progression}</p>
     <div class="end-actions">
       <button type="button" id="play-again" class="primary-btn">Play again</button>
@@ -113,7 +154,8 @@ export function renderEndScreen(panelEl, game) {
 /** The shareable result text, copied by the end screen's button. */
 export function shareText(game) {
   const rings = game.guesses.map((g) => (g.correct ? '⭐' : g.closeness >= 80 ? '🔴' : g.closeness >= 50 ? '🟠' : '🔵')).join('');
-  return `Lexis Atlas ${game.mode === 'daily' ? '(daily)' : ''} — ${game.status === 'won' ? `found “${game.target.word}” in ${game.guesses.length}` : `missed “${game.target.word}”`}\n${rings}\nScore ${game.score} · ${ratingTitle(game)}`;
+  const trail = game.trail.banked > 0 ? ` · trail +${game.trail.banked}` : '';
+  return `Lexis Atlas ${game.mode === 'daily' ? '(daily)' : ''} — ${game.status === 'won' ? `found “${game.target.word}” in ${game.guesses.length}` : `missed “${game.target.word}”`}\n${rings}\nScore ${game.score} · ${formatElapsed(game.elapsedMs)}${trail} · ${ratingTitle(game)}`;
 }
 
 /** Suggestion rows under the input: charted words matching what was typed. */

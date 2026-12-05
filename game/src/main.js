@@ -3,7 +3,7 @@
 // game-state.js; this file only connects them to the page.
 
 import { WORDS, WORD_BY_NAME, dailyTarget, targetPool } from './atlas-data.js';
-import { applyHint, createGame, feedbackLine, giveUp, submitGuess } from './game-state.js';
+import { applyHint, createGame, feedbackLine, formatElapsed, giveUp, submitGuess } from './game-state.js';
 import { renderAtlas } from './map-view.js';
 import { renderCandidates, renderEndScreen, renderGuessPips, renderHeader, renderHistory, renderSuggestions, shareText, showMessage } from './ui.js';
 import { guessBlip, refuseThud, winChime } from './sound.js';
@@ -18,10 +18,11 @@ const els = {
   pips: document.getElementById('guess-pips'),
   candidates: document.getElementById('candidates'),
   endPanel: document.getElementById('end-panel'),
-  modeLabel: document.getElementById('mode-label'),
   streak: document.getElementById('streak-chip'),
   best: document.getElementById('best-chip'),
   bonus: document.getElementById('bonus-chip'),
+  trail: document.getElementById('trail-chip'),
+  timer: document.getElementById('round-timer'),
   hintZone: document.getElementById('hint-zone'),
   hintLetter: document.getElementById('hint-letter'),
   giveUp: document.getElementById('give-up'),
@@ -31,9 +32,38 @@ const els = {
 };
 
 const STREAK_KEY = 'lexis-atlas-streak';
+const LEADERBOARD_KEY = 'lexis-atlas-best-rounds';
 let game = null;
 let activeSuggestion = 0;
 let currentMatches = [];
+let leaderboardHighlight = -1;
+
+/** Your five best rounds on this device: { word, score, guesses, elapsedMs, mode }. */
+function loadLeaderboard() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LEADERBOARD_KEY));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** File a finished win into the best-rounds list; returns its rank index or -1. */
+function recordWin(game) {
+  const board = loadLeaderboard();
+  const entry = {
+    word: game.target.word,
+    score: game.score,
+    guesses: game.guesses.length,
+    elapsedMs: game.elapsedMs,
+    mode: game.mode === 'daily' ? 'Daily' : 'Free Play',
+  };
+  board.push(entry);
+  board.sort((a, b) => b.score - a.score);
+  const trimmed = board.slice(0, 5);
+  try { localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(trimmed)); } catch { /* private mode */ }
+  return trimmed.indexOf(entry);
+}
 
 function todayText() {
   return new Date().toISOString().slice(0, 10);
@@ -78,12 +108,22 @@ function refresh() {
   els.giveUp.disabled = game.status !== 'playing';
   els.input.disabled = game.status !== 'playing';
   if (game.status !== 'playing') {
-    renderEndScreen(els.endPanel, game);
+    renderEndScreen(els.endPanel, game, loadLeaderboard(), leaderboardHighlight);
     wireEndButtons();
   } else {
     els.endPanel.hidden = true;
   }
+  updateTimer();
 }
+
+/** The round clock beside the guess pips. */
+function updateTimer() {
+  if (!els.timer || !game) return;
+  const elapsed = game.elapsedMs ?? (game.startedAt != null ? Date.now() - game.startedAt : 0);
+  els.timer.textContent = `⏱ ${formatElapsed(elapsed)}`;
+}
+
+setInterval(updateTimer, 500);
 
 function wireEndButtons() {
   const again = document.getElementById('play-again');
@@ -104,7 +144,8 @@ function startRound(mode) {
   const target = mode === 'daily'
     ? dailyTarget(todayText())
     : targetPool(false)[Math.floor(Math.random() * targetPool(false).length)];
-  game = createGame(target, mode);
+  game = createGame(target, mode, { now: Date.now() });
+  leaderboardHighlight = -1;
   els.dailyBtn.classList.toggle('mode-active', mode === 'daily');
   els.freeBtn.classList.toggle('mode-active', mode === 'free');
   els.input.value = '';
@@ -118,7 +159,7 @@ function startRound(mode) {
 
 /** Play the word in the input (or a clicked candidate chip). */
 function playGuess(word) {
-  const result = submitGuess(game, word);
+  const result = submitGuess(game, word, Date.now());
   if (!result.ok) {
     showMessage(els.message, result.reason, 'bad');
     refuseThud();
@@ -133,6 +174,7 @@ function playGuess(word) {
   if (guess.correct) {
     winChime();
     if (game.mode === 'daily') recordDailyWin();
+    leaderboardHighlight = recordWin(game);
     showMessage(els.message, feedbackLine(game, guess), 'good');
   } else {
     guessBlip(guess.closeness);
@@ -210,11 +252,22 @@ els.freeBtn.addEventListener('click', () => startRound('free'));
 const shotName = new URLSearchParams(location.search).get('shot');
 if (shotName) {
   game = stageShot(shotName);
+  if (shotName === 'win') {
+    // A lived-in best-rounds list for the end screen, this round on top.
+    const fixture = [
+      { word: game.target.word, score: game.score, guesses: game.guesses.length, elapsedMs: game.elapsedMs, mode: 'Free Play' },
+      { word: 'rainbow', score: 845, guesses: 6, elapsedMs: 132000, mode: 'Daily' },
+      { word: 'volcano', score: 790, guesses: 7, elapsedMs: 204000, mode: 'Free Play' },
+      { word: 'penguin', score: 655, guesses: 9, elapsedMs: 261000, mode: 'Daily' },
+    ];
+    try { localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(fixture)); } catch { /* ignore */ }
+    leaderboardHighlight = 0;
+  }
   els.dailyBtn.classList.remove('mode-active');
   els.freeBtn.classList.add('mode-active');
   if (shotName === 'how') {
-    els.input.value = 'do';
-    currentMatches = findMatches('do');
+    els.input.value = 'dog';
+    currentMatches = findMatches('dog');
     renderSuggestions(els.suggestions, currentMatches, 0);
     showMessage(els.message, 'Type a charted word and press Enter. Its ring-band shows how far the hidden word is in meaning.', 'info');
   } else if (game.guesses.length > 0) {

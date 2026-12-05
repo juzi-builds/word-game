@@ -5,9 +5,9 @@
 import { WORD_BY_NAME } from './atlas-data.js';
 import { createGame, submitGuess } from './game-state.js';
 
-/** Play a fixed list of guesses against a fixed hidden word. */
-function stagedRound(targetWord, guesses) {
-  const game = createGame(WORD_BY_NAME.get(targetWord), 'free');
+/** Play a fixed list of guesses against a fixed hidden word, clock pinned. */
+function stagedRound(targetWord, guesses, elapsedMs) {
+  const game = createGame(WORD_BY_NAME.get(targetWord), 'free', { elapsedMs });
   for (const word of guesses) submitGuess(game, word);
   return game;
 }
@@ -16,19 +16,20 @@ function stagedRound(targetWord, guesses) {
  * The four scenes tell one round's story — the hidden word is whale:
  * - how: a fresh round, nothing guessed yet, the how-to panel doing the talking.
  * - play: two anchor guesses in, seven words still inside both bands.
- * - cover: four bands cross by the water and corner the word to two names.
- * - win: the word found, star on the map, score on show.
+ * - cover: four bands cross by the water and corner the word to two names;
+ *   the guesses climb 54 → 75 → 82, so the trail bonus shows banked.
+ * - win: the word found in 1:36, star on the map, score itemised.
  */
 export function stageShot(name) {
   switch (name) {
     case 'cover':
-      return stagedRound('whale', ['dog', 'computer', 'cake', 'ocean']);
+      return stagedRound('whale', ['computer', 'cake', 'dog', 'ocean'], 74_000);
     case 'play':
-      return stagedRound('whale', ['dog', 'cake']);
+      return stagedRound('whale', ['dog', 'cake'], 38_000);
     case 'win':
-      return stagedRound('whale', ['dog', 'computer', 'cake', 'ocean', 'whale']);
+      return stagedRound('whale', ['computer', 'cake', 'dog', 'ocean', 'whale'], 96_000);
     case 'how':
     default:
-      return stagedRound('whale', []);
+      return stagedRound('whale', [], 0);
   }
 }
