@@ -117,12 +117,15 @@ function currentStreak() {
  */
 function saveDaily() {
   if (game.mode !== 'daily') return;
+  // Bank the clock as it stands, so refreshing can never restart it at zero
+  // and farm the speed bonus; time away from the page simply does not count.
+  const elapsedMs = game.elapsedMs ?? (game.startedAt != null ? Date.now() - game.startedAt : 0);
   const record = {
     date: todayText(),
     guesses: game.guesses.map((g) => g.word),
     hintsUsed: game.hintsUsed,
     status: game.status,
-    elapsedMs: game.elapsedMs,
+    elapsedMs,
   };
   try { localStorage.setItem(DAILY_KEY, JSON.stringify(record)); } catch { /* private mode */ }
 }
@@ -140,15 +143,19 @@ function loadDaily() {
 function restoreDaily() {
   const target = dailyTarget(todayText());
   const record = loadDaily();
-  const restored = createGame(target, 'daily', { now: Date.now(), elapsedMs: record?.elapsedMs ?? null });
+  // Resume the banked clock where it left off, never back at zero.
+  const resumedStart = Date.now() - (record?.elapsedMs ?? 0);
+  const restored = createGame(target, 'daily', { now: resumedStart });
   if (record) {
     restored.hintsUsed = { ...record.hintsUsed };
     for (const word of record.guesses) submitGuess(restored, word);
     if (record.status === 'given-up' && restored.status === 'playing') giveUp(restored);
-    if (restored.status === 'won') restored.elapsedMs = record.elapsedMs;
+    if (restored.status !== 'playing') restored.elapsedMs = record.elapsedMs;
   }
   return restored;
 }
+
+window.addEventListener('beforeunload', () => { if (game) saveDaily(); });
 
 /** Redraw everything the round touches. */
 function refresh() {
@@ -273,6 +280,7 @@ els.input.addEventListener('input', () => {
 });
 
 els.input.addEventListener('keydown', (event) => {
+  if (event.isComposing) return; // IME candidate confirmation is not a guess
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault();
     if (currentMatches.length === 0) return;

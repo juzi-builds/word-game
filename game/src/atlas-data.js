@@ -59,7 +59,7 @@ export const WORDS = [
   // Home & Things — furniture low, small held things high.
   ['chair', 46, 84, 'home', 1], ['table', 50, 87, 'home', 1], ['bed', 44, 89, 'home', 1],
   ['lamp', 52, 82, 'home', 1], ['door', 48, 80, 'home', 1], ['window', 54, 84, 'home', 1],
-  ['key', 56, 88, 'home', 1], ['book', 58, 80, 'home', 1], ['clock', 77, 33, 'machines', 1],
+  ['key', 56, 88, 'home', 1], ['book', 58, 80, 'home', 1], ['clock', 82, 40, 'machines', 1],
   ['kitchen', 42, 82, 'home', 1], ['sofa', 47, 92, 'home', 1], ['mirror', 57, 92, 'home', 1],
   ['towel', 43, 86, 'home', 1], ['soap', 45, 79, 'home', 1], ['cup', 51, 90, 'home', 1],
   ['plate', 53, 93, 'home', 1], ['knife', 59, 86, 'home', 1], ['bag', 61, 90, 'home', 1],
