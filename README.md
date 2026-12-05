@@ -5,7 +5,7 @@
 [![reward](https://make.fun/badge/u-janzen-madsen-2-build-a-word-game-people-want-to-1f4a2f01/juzi-builds/word-game/reward.svg)](https://make.fun/bounty/u-janzen-madsen-2-build-a-word-game-people-want-to-1f4a2f01?utm_source=github&utm_medium=readme&utm_campaign=u-janzen-madsen-2-build-a-word-game-people-want-to-1f4a2f01)
 
 **Lexis Atlas — Triangulate the Hidden Word.** A word game played on a map of
-meaning instead of letters: 245 charted words sit on an atlas beside their kin
+meaning instead of letters: 256 charted words sit on an atlas beside their kin
 (*dog* next to *cat*, *computer* oceans away). A secret word hides somewhere on
 the map. Every guess drops a glowing ring-band around your word — the hidden
 word lies inside that band, at that meaning-distance. Bands cross in
@@ -14,8 +14,10 @@ Spread your first guesses like a surveyor, watch the bands converge, and find
 it within 12 guesses. Scoring rewards craft: a triangulation bonus for wide
 anchors, a trail bonus for guesses that keep landing closer, and a speed
 bonus for a fast finish — all itemised on the end screen next to your
-best-rounds leaderboard. Daily word with a streak, free play, warmth
-feedback on every guess, a round clock, and costly hints.
+best-rounds leaderboard. Daily word with a streak (one attempt a day, kept
+between visits), free play, a browsable word atlas for planning anchors,
+clickable candidate dots on the map, warmth feedback on every guess, a
+round clock, and costly hints that truly narrow the field.
 
 ## Run it
 

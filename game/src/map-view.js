@@ -46,7 +46,7 @@ function drawGrid(svg) {
   svg.appendChild(grid);
 }
 
-/** One glowing territory per region of meaning, with its name in bold capitals. */
+/** One glowing territory per region of meaning. */
 function drawZones(svg) {
   const defs = el('defs');
   for (const zone of ZONES) {
@@ -60,6 +60,10 @@ function drawZones(svg) {
   for (const zone of ZONES) {
     svg.appendChild(el('circle', { cx: zone.cx, cy: zone.cy, r: zone.r, fill: `url(#zone-${zone.id})`, class: 'zone-blob' }));
   }
+}
+
+/** Region names in bold capitals, drawn last so rings never strike through them. */
+function drawZoneLabels(svg) {
   for (const zone of ZONES) {
     const layout = LABEL_LAYOUT[zone.id];
     layout.lines.forEach((line, index) => {
@@ -120,23 +124,38 @@ function drawGuessRing(svg, guess, isLatest) {
   svg.appendChild(ring);
   svg.appendChild(el('circle', { cx: guess.x, cy: guess.y, r: 1.05, class: 'guess-dot', fill: color }));
   if (guess.correct) return; // the gold star and its label mark this spot instead
+  // Edge words anchor inward so no label ever runs off the map.
+  const anchor = guess.x < 9 ? 'start' : guess.x > 91 ? 'end' : 'middle';
+  const labelX = anchor === 'start' ? Math.max(1.2, guess.x - 1.6) : anchor === 'end' ? Math.min(98.8, guess.x + 1.6) : guess.x;
   const label = el('text', {
-    x: guess.x,
-    y: guess.y > 60 ? guess.y + 3.7 : guess.y - 1.9, // low words label below, clear of region names
+    x: labelX,
+    y: guess.y > 60 ? guess.y + 3.7 : Math.max(3.4, guess.y - 1.9), // low words label below, clear of region names
     class: 'guess-label',
-    'text-anchor': 'middle',
+    'text-anchor': anchor,
     fill: color,
   }, guess.word);
   svg.appendChild(label);
 }
 
-/** Dots for the words the rings have not ruled out, once few enough to show. */
+/**
+ * Dots for the words the rings have not ruled out, once few enough to show.
+ * Each dot is playable: hover names the word, click guesses it — the player
+ * still does the triangulating, the map just stops hiding the survivors.
+ */
 function drawCandidateDots(svg, game) {
   if (game.status !== 'playing' || game.guesses.length === 0) return;
   const candidates = remainingCandidates(game);
   if (candidates.length > 14) return;
   for (const candidate of candidates) {
-    svg.appendChild(el('circle', { cx: candidate.x, cy: candidate.y, r: 0.62, class: 'candidate-dot' }));
+    const dot = el('circle', {
+      cx: candidate.x,
+      cy: candidate.y,
+      r: 0.9,
+      class: 'candidate-dot',
+      'data-word': candidate.word,
+    });
+    dot.appendChild(el('title', {}, candidate.word));
+    svg.appendChild(dot);
   }
 }
 
@@ -150,8 +169,16 @@ function drawTargetStar(svg, game) {
     transform: `translate(${x} ${y})`,
   });
   svg.appendChild(star);
-  // Southern stars label above, so the end panel never hides the name.
-  svg.appendChild(el('text', { x, y: y > 45 ? y - 4.6 : y + 5.6, class: 'target-label', 'text-anchor': 'middle' }, word.toUpperCase()));
+  // Southern stars label above, so the end panel never hides the name;
+  // edge stars anchor inward so the name stays on the map.
+  const anchor = x < 10 ? 'start' : x > 90 ? 'end' : 'middle';
+  const labelX = anchor === 'start' ? Math.max(1.2, x - 2) : anchor === 'end' ? Math.min(98.8, x + 2) : x;
+  svg.appendChild(el('text', {
+    x: labelX,
+    y: Math.min(97.5, y > 45 ? y - 4.6 : y + 5.6),
+    class: 'target-label',
+    'text-anchor': anchor,
+  }, word.toUpperCase()));
   if (game.status === 'won') {
     // A little starburst: sparks fly out from the star when the word is found.
     for (let i = 0; i < 10; i += 1) {
@@ -177,10 +204,11 @@ export function renderAtlas(svg, game) {
   svg.replaceChildren();
   drawGrid(svg);
   drawZones(svg);
-  drawCandidateDots(svg, game);
   game.guesses.forEach((guess, index) => {
     drawGuessRing(svg, guess, index === game.guesses.length - 1);
   });
+  drawCandidateDots(svg, game);
+  drawZoneLabels(svg);
   drawTargetStar(svg, game);
   drawCompass(svg);
   const zone = zoneById(game.target.zone);

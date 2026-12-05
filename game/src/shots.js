@@ -14,10 +14,10 @@ function stagedRound(targetWord, guesses, elapsedMs) {
 
 /**
  * The four scenes tell one round's story — the hidden word is whale:
- * - how: a fresh round, nothing guessed yet, the how-to panel doing the talking.
- * - play: two anchor guesses in, seven words still inside both bands.
+ * - how: one ring on the map and the next guess being typed, controls live.
+ * - play: two anchor guesses in, six words still inside both bands.
  * - cover: four bands cross by the water and corner the word to two names;
- *   the guesses climb 54 → 75 → 82, so the trail bonus shows banked.
+ *   wide anchors earn the triangulation bonus, the trail climbs to ×2.
  * - win: the word found in 1:36, star on the map, score itemised.
  */
 export function stageShot(name) {
@@ -30,6 +30,6 @@ export function stageShot(name) {
       return stagedRound('whale', ['computer', 'cake', 'dog', 'ocean', 'whale'], 96_000);
     case 'how':
     default:
-      return stagedRound('whale', [], 0);
+      return stagedRound('whale', ['dog'], 12_000);
   }
 }

@@ -1,6 +1,6 @@
 // The rules of Lexis Atlas, with no drawing in sight: a hidden word, twelve
 // guesses, and a ring-band of meaning-distance around every guess. The atlas
-// measures distance in ring-marks of eight units, so each guess says "the word
+// measures distance in ring-marks of ten units, so each guess says "the word
 // is about this far" and draws the band it must lie in. Bands cross in lens
 // patches; a thoughtful player triangulates the word the way a surveyor fixes
 // a point on a map, then names it from the words that patch contains.
@@ -13,10 +13,10 @@ export const HINT_LETTER_COST = 200;
 export const TRIANGULATION_BONUS = 100;
 /** One ring-mark: distances are reported in bands this wide, in map units. */
 export const RING_BAND = 10;
-/** The farthest two charted words can be: the map's diagonal, near enough. */
-export const MAX_DISTANCE = 141.4;
+/** The farthest two charted words sit apart on this atlas (lion to suitcase). */
+export const MAX_DISTANCE = 121;
 
-/** Which ring-band a true distance falls in: band 0 is 0–8 units, and so on. */
+/** Which ring-band a true distance falls in: band 0 is 0–10 units, and so on. */
 export function bandIndexOf(distance) {
   return Math.floor(distance / RING_BAND);
 }
@@ -68,19 +68,24 @@ export function formatElapsed(elapsedMs) {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-/** Closeness of a guess as a percentage: 100 is the word itself, 0 is the far shore. */
+/**
+ * Closeness of a guess as a percentage of the atlas's full span: 100 is the
+ * word itself, 0 the far shore. It reads the true distance, so two guesses
+ * in the same band can still feel different; the band itself is what the
+ * triangulation logic trusts.
+ */
 export function closenessOf(distance) {
-  return Math.max(0, Math.round(100 * (1 - ringRadiusOf(distance) / MAX_DISTANCE)));
+  return Math.max(0, Math.min(100, Math.round(100 * (1 - distance / MAX_DISTANCE))));
 }
 
 /** A warmth word for a closeness score, for readable feedback at a glance. */
 export function warmthWord(closeness) {
   if (closeness >= 97) return 'scorching';
-  if (closeness >= 90) return 'very hot';
-  if (closeness >= 80) return 'hot';
-  if (closeness >= 65) return 'warm';
-  if (closeness >= 45) return 'cool';
-  if (closeness >= 25) return 'cold';
+  if (closeness >= 88) return 'very hot';
+  if (closeness >= 75) return 'hot';
+  if (closeness >= 55) return 'warm';
+  if (closeness >= 35) return 'cool';
+  if (closeness >= 18) return 'cold';
   return 'freezing';
 }
 
@@ -131,6 +136,9 @@ export function submitGuess(game, rawWord, nowMs = null) {
   } else if (game.guesses.length >= MAX_GUESSES) {
     game.status = 'lost';
     game.score = 0;
+    if (game.elapsedMs == null && game.startedAt != null && nowMs != null) {
+      game.elapsedMs = nowMs - game.startedAt;
+    }
   }
   return { ok: true, guess };
 }
@@ -141,12 +149,15 @@ export function submitGuess(game, rawWord, nowMs = null) {
  * narrowing, shown to the player as the atlas cornering the word.
  */
 export function remainingCandidates(game) {
-  if (game.guesses.length === 0) return WORDS.map(([word]) => WORD_BY_NAME.get(word));
+  const guessed = new Set(game.guesses.map((g) => g.word));
   return WORDS
     .map(([word]) => WORD_BY_NAME.get(word))
+    .filter((candidate) => !guessed.has(candidate.word))
     .filter((candidate) => game.guesses.every(
       (g) => bandIndexOf(distanceBetween(candidate, g)) === g.band,
-    ));
+    ))
+    .filter((candidate) => !game.hintsUsed.zone || candidate.zone === game.target.zone)
+    .filter((candidate) => !game.hintsUsed.letter || candidate.word[0] === game.target.word[0]);
 }
 
 /** The player's closest guess so far, or null before the first guess. */
@@ -182,11 +193,10 @@ export function scoreBreakdownFor(game) {
     trail: game.trail.banked,
     time: timeBonusFor(game.elapsedMs),
   };
-  breakdown.total = Math.max(
-    100,
-    breakdown.base - breakdown.guessPenalty - breakdown.hintCost
-      + breakdown.triangulation + breakdown.trail + breakdown.time,
-  );
+  const rawTotal = breakdown.base - breakdown.guessPenalty - breakdown.hintCost
+    + breakdown.triangulation + breakdown.trail + breakdown.time;
+  breakdown.total = Math.max(100, rawTotal);
+  breakdown.floor = breakdown.total - rawTotal; // > 0 only when the 100-point floor lifts the score
   return breakdown;
 }
 
@@ -202,8 +212,12 @@ export function applyHint(game, kind) {
 }
 
 /** Give up: the round ends and the word is revealed. */
-export function giveUp(game) {
-  if (game.status === 'playing') game.status = 'given-up';
+export function giveUp(game, nowMs = null) {
+  if (game.status !== 'playing') return;
+  game.status = 'given-up';
+  if (game.elapsedMs == null && game.startedAt != null && nowMs != null) {
+    game.elapsedMs = nowMs - game.startedAt;
+  }
 }
 
 /** A surveyor's title for a finished round, by score earned. */
@@ -220,13 +234,14 @@ export function feedbackLine(game, guess) {
   if (guess.correct) return `Found it — ${guess.word} was hiding there all along.`;
   const best = bestGuess(game);
   const remaining = remainingCandidates(game).length;
-  const zone = zoneById(guess.zone);
   const parts = [`${guess.word} is ${warmthWord(guess.closeness)} (${guess.closeness}%).`];
   if (game.guesses.length === 1) parts.push('Your first ring is on the map.');
   else if (guess.trailStep > 0) parts.push(`Closer — trail ×${guess.trailStep}, +${trailBonusForStep(guess.trailStep)} banked.`);
-  else if (best && best.word === guess.word) parts.push('Your closest yet.');
+  else if (best && best.word !== guess.word && best.closeness === guess.closeness) parts.push(`Tied with ${best.word} at ${best.closeness}% — just as close.`);
   else if (best) parts.push(`Your best is still ${best.word} at ${best.closeness}%.`);
-  parts.push(`Its ring-band leaves ${remaining} ${remaining === 1 ? 'word' : 'words'} possible.`);
-  if (game.guesses.length === 1) parts.push(`The hidden word lies inside this band, about ${guess.ringRadius} units from ${zone.name}.`);
+  parts.push(game.guesses.length === 1
+    ? `Its ring-band leaves ${remaining} ${remaining === 1 ? 'word' : 'words'} possible.`
+    : `Together, your bands leave ${remaining} ${remaining === 1 ? 'word' : 'words'} possible.`);
+  if (game.guesses.length === 1) parts.push(`The hidden word lies inside this band, about ${guess.ringRadius} units from ${guess.word}.`);
   return parts.join(' ');
 }

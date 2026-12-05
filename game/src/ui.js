@@ -2,7 +2,7 @@
 // cornered-words chips, the end-of-round panel, and the small readouts that
 // tell a player exactly how the round is going.
 
-import { zoneById } from './atlas-data.js';
+import { WORDS, ZONES, zoneById } from './atlas-data.js';
 import { MAX_GUESSES, bestGuess, formatElapsed, ratingTitle, remainingCandidates, triangulationBonus, warmthWord } from './game-state.js';
 import { ringColorForCloseness } from './map-view.js';
 
@@ -51,15 +51,17 @@ export function renderCandidates(el, game) {
     el.appendChild(line);
     return;
   }
-  if (candidates.length <= 4) {
+  if (candidates.length <= 3) {
     line.innerHTML = candidates.length === 1
       ? `Still possible: <strong>1</strong> — <span class="cornered-inline">pinpointed, say it:</span>`
       : `Still possible: <strong>${candidates.length}</strong> — <span class="cornered-inline">cornered:</span>`;
   } else {
-    line.innerHTML = `Words still inside every ring-band: <strong>${candidates.length}</strong>`;
+    line.innerHTML = candidates.length <= 14
+      ? `Words still inside every ring-band: <strong>${candidates.length}</strong> — <span class="candidates-tip">dots on the map; click one to guess it</span>`
+      : `Words still inside every ring-band: <strong>${candidates.length}</strong>`;
   }
   el.appendChild(line);
-  if (candidates.length <= 4) {
+  if (candidates.length <= 3) {
     const chips = document.createElement('div');
     chips.className = 'candidate-chips';
     for (const candidate of candidates) {
@@ -86,12 +88,15 @@ export function renderHeader(els, game, streak) {
   const best = bestGuess(game);
   els.best.textContent = best ? `Best: ${best.word} ${best.closeness}%` : 'Best: —';
   const bonus = triangulationBonus(game);
-  els.bonus.textContent = bonus > 0 ? `Triangulation +${bonus}` : 'Spread 3 guesses for +100';
+  els.bonus.textContent = bonus > 0
+    ? `Triangulation +${bonus}`
+    : game.guesses.length >= 3 ? 'Triangulation bonus missed' : 'Spread 3 guesses for +100';
   els.bonus.classList.toggle('bonus-on', bonus > 0);
   if (els.trail) {
     const { current, banked } = game.trail;
-    els.trail.hidden = banked === 0;
-    els.trail.textContent = current > 0 ? `🔥 Trail ×${current} · +${banked}` : `Trail banked +${banked}`;
+    els.trail.textContent = current > 0
+      ? `🔥 Trail ×${current} · +${banked}`
+      : banked > 0 ? `Trail banked +${banked}` : 'Trail: closer = +';
     els.trail.classList.toggle('trail-live', current > 0);
   }
 }
@@ -107,6 +112,7 @@ function breakdownHtml(game) {
     ['Trail bonus', b.trail],
     [`Speed (${formatElapsed(game.elapsedMs)})`, b.time],
     ['Hints', -b.hintCost],
+    ['Minimum score', b.floor],
   ].filter(([, value]) => value !== 0);
   const lines = rows.map(([label, value]) => `
       <div class="breakdown-row"><span>${label}</span><span>${value > 0 ? '+' : ''}${value}</span></div>`).join('');
@@ -156,6 +162,37 @@ export function shareText(game) {
   const rings = game.guesses.map((g) => (g.correct ? '⭐' : g.closeness >= 80 ? '🔴' : g.closeness >= 50 ? '🟠' : '🔵')).join('');
   const trail = game.trail.banked > 0 ? ` · trail +${game.trail.banked}` : '';
   return `Lexis Atlas ${game.mode === 'daily' ? '(daily)' : ''} — ${game.status === 'won' ? `found “${game.target.word}” in ${game.guesses.length}` : `missed “${game.target.word}”`}\n${rings}\nScore ${game.score} · ${formatElapsed(game.elapsedMs)}${trail} · ${ratingTitle(game)}`;
+}
+
+/**
+ * The browsable atlas: every charted word by region, so a player can plan
+ * anchors instead of guessing what vocabulary exists. Clicking a word puts
+ * it in the guess box; guessed words are marked spent.
+ */
+export function renderBrowse(el, game) {
+  el.replaceChildren();
+  const guessed = new Set(game.guesses.map((g) => g.word));
+  for (const zone of ZONES) {
+    const group = document.createElement('div');
+    group.className = 'browse-zone';
+    const heading = document.createElement('h3');
+    heading.textContent = zone.name;
+    group.appendChild(heading);
+    const words = document.createElement('div');
+    words.className = 'browse-words';
+    for (const [word, , , wordZone] of WORDS) {
+      if (wordZone !== zone.id) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = guessed.has(word) ? 'browse-word spent' : 'browse-word';
+      btn.textContent = word;
+      btn.dataset.browseWord = word;
+      btn.disabled = guessed.has(word) || game.status !== 'playing';
+      words.appendChild(btn);
+    }
+    group.appendChild(words);
+    el.appendChild(group);
+  }
 }
 
 /** Suggestion rows under the input: charted words matching what was typed. */

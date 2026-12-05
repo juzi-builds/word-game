@@ -17,7 +17,7 @@
     <span class="chip" id="streak-chip">No streak yet</span>
     <span class="chip" id="best-chip">Best: —</span>
     <span class="chip" id="bonus-chip">Spread your first 3 guesses for +100</span>
-    <span class="chip" id="trail-chip" hidden>Trail banked +0</span>
+    <span class="chip" id="trail-chip">Trail: closer = +</span>
   </div>
   <div class="mode-switch" role="group" aria-label="Game mode">
     <button type="button" id="mode-daily" class="mode-btn mode-active">Daily Atlas</button>
@@ -59,8 +59,12 @@
     </section>
 
     <section class="history-box" aria-label="Guess history">
-      <h2>Your rings, closest first</h2>
+      <div class="history-head">
+        <h2>Your rings, closest first</h2>
+        <button type="button" id="browse-toggle" class="browse-toggle">Browse words</button>
+      </div>
       <ul id="history" class="history"></ul>
+      <div id="browse" class="browse" hidden></div>
     </section>
   </aside>
 

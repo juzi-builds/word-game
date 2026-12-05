@@ -5,7 +5,7 @@
 import { WORDS, WORD_BY_NAME, dailyTarget, targetPool } from './atlas-data.js';
 import { applyHint, createGame, feedbackLine, formatElapsed, giveUp, submitGuess } from './game-state.js';
 import { renderAtlas } from './map-view.js';
-import { renderCandidates, renderEndScreen, renderGuessPips, renderHeader, renderHistory, renderSuggestions, shareText, showMessage } from './ui.js';
+import { renderBrowse, renderCandidates, renderEndScreen, renderGuessPips, renderHeader, renderHistory, renderSuggestions, shareText, showMessage } from './ui.js';
 import { guessBlip, refuseThud, winChime } from './sound.js';
 import { stageShot } from './shots.js';
 
@@ -29,14 +29,28 @@ const els = {
   newGame: document.getElementById('new-game'),
   dailyBtn: document.getElementById('mode-daily'),
   freeBtn: document.getElementById('mode-free'),
+  browseToggle: document.getElementById('browse-toggle'),
+  browse: document.getElementById('browse'),
 };
 
 const STREAK_KEY = 'lexis-atlas-streak';
 const LEADERBOARD_KEY = 'lexis-atlas-best-rounds';
+const DAILY_KEY = 'lexis-atlas-daily';
 let game = null;
 let activeSuggestion = 0;
 let currentMatches = [];
+let suggestionArmed = false; // true only after ↑↓ navigation: Enter then takes the highlighted word
 let leaderboardHighlight = -1;
+let giveUpArmed = false;
+let browseOpen = false;
+
+/** Forget any half-typed suggestion state, so Enter can never play a stale word. */
+function clearSuggestions() {
+  currentMatches = [];
+  activeSuggestion = 0;
+  suggestionArmed = false;
+  renderSuggestions(els.suggestions, [], 0);
+}
 
 /** Your five best rounds on this device: { word, score, guesses, elapsedMs, mode }. */
 function loadLeaderboard() {
@@ -96,6 +110,46 @@ function currentStreak() {
   return streak.lastWonDate === today || streak.lastWonDate === yesterday ? streak.count : 0;
 }
 
+/**
+ * The daily round is one attempt, kept between visits: guesses, hints and
+ * the outcome persist, so reloading or pressing New game can never quietly
+ * erase a bad start or replay a revealed word.
+ */
+function saveDaily() {
+  if (game.mode !== 'daily') return;
+  const record = {
+    date: todayText(),
+    guesses: game.guesses.map((g) => g.word),
+    hintsUsed: game.hintsUsed,
+    status: game.status,
+    elapsedMs: game.elapsedMs,
+  };
+  try { localStorage.setItem(DAILY_KEY, JSON.stringify(record)); } catch { /* private mode */ }
+}
+
+function loadDaily() {
+  try {
+    const record = JSON.parse(localStorage.getItem(DAILY_KEY));
+    return record && record.date === todayText() ? record : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Rebuild today's daily round from its saved record, or start it fresh. */
+function restoreDaily() {
+  const target = dailyTarget(todayText());
+  const record = loadDaily();
+  const restored = createGame(target, 'daily', { now: Date.now(), elapsedMs: record?.elapsedMs ?? null });
+  if (record) {
+    restored.hintsUsed = { ...record.hintsUsed };
+    for (const word of record.guesses) submitGuess(restored, word);
+    if (record.status === 'given-up' && restored.status === 'playing') giveUp(restored);
+    if (restored.status === 'won') restored.elapsedMs = record.elapsedMs;
+  }
+  return restored;
+}
+
 /** Redraw everything the round touches. */
 function refresh() {
   renderAtlas(els.svg, game);
@@ -103,11 +157,13 @@ function refresh() {
   renderGuessPips(els.pips, game);
   renderCandidates(els.candidates, game);
   renderHeader(els, game, currentStreak());
+  if (browseOpen) renderBrowse(els.browse, game);
   els.hintZone.disabled = game.status !== 'playing' || game.hintsUsed.zone;
   els.hintLetter.disabled = game.status !== 'playing' || game.hintsUsed.letter;
   els.giveUp.disabled = game.status !== 'playing';
   els.input.disabled = game.status !== 'playing';
   if (game.status !== 'playing') {
+    clearSuggestions();
     renderEndScreen(els.endPanel, game, loadLeaderboard(), leaderboardHighlight);
     wireEndButtons();
   } else {
@@ -128,7 +184,8 @@ setInterval(updateTimer, 500);
 function wireEndButtons() {
   const again = document.getElementById('play-again');
   const copy = document.getElementById('copy-result');
-  if (again) again.addEventListener('click', () => startRound(game.mode));
+  // A finished daily stays finished: Play again deals a free round instead.
+  if (again) again.addEventListener('click', () => startRound(game.mode === 'daily' ? 'free' : game.mode));
   if (copy) copy.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(shareText(game));
@@ -139,20 +196,29 @@ function wireEndButtons() {
   });
 }
 
-/** Start a fresh round in the given mode ('daily' or 'free'). */
+/** Start a round in the given mode ('daily' restores today's attempt). */
 function startRound(mode) {
-  const target = mode === 'daily'
-    ? dailyTarget(todayText())
-    : targetPool(false)[Math.floor(Math.random() * targetPool(false).length)];
-  game = createGame(target, mode, { now: Date.now() });
+  if (mode === 'daily') {
+    game = restoreDaily();
+  } else {
+    const pool = targetPool(false);
+    game = createGame(pool[Math.floor(Math.random() * pool.length)], 'free', { now: Date.now() });
+  }
   leaderboardHighlight = -1;
+  giveUpArmed = false;
   els.dailyBtn.classList.toggle('mode-active', mode === 'daily');
   els.freeBtn.classList.toggle('mode-active', mode === 'free');
   els.input.value = '';
-  renderSuggestions(els.suggestions, [], 0);
-  showMessage(els.message, mode === 'daily'
-    ? `Today's word is hiding somewhere on the atlas. Twelve guesses — make your rings count.`
-    : 'A new word is hiding. Twelve guesses — spread your first rings wide.', 'info');
+  clearSuggestions();
+  if (game.status !== 'playing') {
+    showMessage(els.message, `Today's atlas is settled — the word was ${game.target.word}. A new one hides at midnight UTC; Free Play is open.`, 'info');
+  } else if (game.guesses.length > 0) {
+    showMessage(els.message, `Welcome back — today's word is still hiding, ${12 - game.guesses.length} guesses left.`, 'info');
+  } else {
+    showMessage(els.message, mode === 'daily'
+      ? `Today's word is hiding somewhere on the atlas. Twelve guesses — make your rings count.`
+      : 'A new word is hiding. Twelve guesses — spread your first rings wide.', 'info');
+  }
   refresh();
   els.input.focus();
 }
@@ -170,7 +236,9 @@ function playGuess(word) {
   }
   const { guess } = result;
   els.input.value = '';
-  renderSuggestions(els.suggestions, [], 0);
+  clearSuggestions();
+  giveUpArmed = false;
+  saveDaily();
   if (guess.correct) {
     winChime();
     if (game.mode === 'daily') recordDailyWin();
@@ -200,6 +268,7 @@ function findMatches(text) {
 els.input.addEventListener('input', () => {
   currentMatches = findMatches(els.input.value);
   activeSuggestion = 0;
+  suggestionArmed = false; // typing disarms: Enter now means "the word I typed"
   renderSuggestions(els.suggestions, currentMatches, activeSuggestion);
 });
 
@@ -208,13 +277,25 @@ els.input.addEventListener('keydown', (event) => {
     event.preventDefault();
     if (currentMatches.length === 0) return;
     activeSuggestion = (activeSuggestion + (event.key === 'ArrowDown' ? 1 : -1) + currentMatches.length) % currentMatches.length;
+    suggestionArmed = true;
     renderSuggestions(els.suggestions, currentMatches, activeSuggestion);
   } else if (event.key === 'Enter') {
-    const chosen = currentMatches[activeSuggestion]?.word || els.input.value;
-    playGuess(chosen);
+    const typed = els.input.value.trim().toLowerCase();
+    if (WORD_BY_NAME.has(typed)) {
+      playGuess(typed);
+    } else if (suggestionArmed && currentMatches[activeSuggestion]) {
+      playGuess(currentMatches[activeSuggestion].word);
+    } else if (typed) {
+      // Never burn a guess on a half-typed word: point at the suggestions.
+      showMessage(els.message, `“${typed}” is not charted — pick a suggestion with ↑↓ then Enter, or click one.`, 'bad');
+      refuseThud();
+      els.input.classList.remove('shake');
+      void els.input.offsetWidth;
+      els.input.classList.add('shake');
+    }
   } else if (event.key === 'Escape') {
     els.input.value = '';
-    renderSuggestions(els.suggestions, [], 0);
+    clearSuggestions();
   }
 });
 
@@ -228,23 +309,63 @@ els.candidates.addEventListener('click', (event) => {
   if (chip) playGuess(chip.dataset.word);
 });
 
+// Candidate dots on the map are guesses waiting to happen.
+els.svg.addEventListener('click', (event) => {
+  const dot = event.target.closest('[data-word]');
+  if (dot) playGuess(dot.dataset.word);
+});
+
+els.browseToggle.addEventListener('click', () => {
+  browseOpen = !browseOpen;
+  els.browse.hidden = !browseOpen;
+  els.history.hidden = browseOpen;
+  els.browseToggle.textContent = browseOpen ? 'Show rings' : 'Browse words';
+  if (browseOpen) renderBrowse(els.browse, game);
+});
+
+els.browse.addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-browse-word]');
+  if (!btn) return;
+  els.input.value = btn.dataset.browseWord;
+  currentMatches = findMatches(els.input.value);
+  activeSuggestion = 0;
+  suggestionArmed = false;
+  renderSuggestions(els.suggestions, currentMatches, activeSuggestion);
+  els.input.focus();
+});
+
 els.hintZone.addEventListener('click', () => {
   const text = applyHint(game, 'zone');
-  if (text) { showMessage(els.message, `${text} (−150 points)`, 'info'); refresh(); }
+  if (text) { saveDaily(); showMessage(els.message, `${text} (−150 points)`, 'info'); refresh(); }
 });
 
 els.hintLetter.addEventListener('click', () => {
   const text = applyHint(game, 'letter');
-  if (text) { showMessage(els.message, `${text} (−200 points)`, 'info'); refresh(); }
+  if (text) { saveDaily(); showMessage(els.message, `${text} (−200 points)`, 'info'); refresh(); }
 });
 
 els.giveUp.addEventListener('click', () => {
-  giveUp(game);
+  if (!giveUpArmed) {
+    giveUpArmed = true;
+    els.giveUp.textContent = 'Sure? Click again';
+    setTimeout(() => { giveUpArmed = false; els.giveUp.textContent = 'Give up'; }, 3000);
+    return;
+  }
+  giveUpArmed = false;
+  els.giveUp.textContent = 'Give up';
+  giveUp(game, Date.now());
+  saveDaily();
   showMessage(els.message, `The word was ${game.target.word}. The atlas keeps its secrets another day.`, 'info');
   refresh();
 });
 
-els.newGame.addEventListener('click', () => startRound(game.mode));
+els.newGame.addEventListener('click', () => {
+  if (game.mode === 'daily' && game.status === 'playing' && game.guesses.length > 0) {
+    showMessage(els.message, 'One atlas a day — today\'s round keeps its rings. Free Play deals a fresh word any time.', 'info');
+    return;
+  }
+  startRound(game.mode === 'daily' && game.status !== 'playing' ? 'free' : game.mode);
+});
 els.dailyBtn.addEventListener('click', () => startRound('daily'));
 els.freeBtn.addEventListener('click', () => startRound('free'));
 
@@ -266,16 +387,18 @@ if (shotName) {
   els.dailyBtn.classList.remove('mode-active');
   els.freeBtn.classList.add('mode-active');
   if (shotName === 'how') {
-    els.input.value = 'dog';
-    currentMatches = findMatches('dog');
+    // Mid-typing frame: next guess ready, feedback readable, ring on the map.
+    els.input.value = 'cake';
+    currentMatches = findMatches('cake');
     renderSuggestions(els.suggestions, currentMatches, 0);
-    showMessage(els.message, 'Type a charted word and press Enter. Its ring-band shows how far the hidden word is in meaning.', 'info');
+    els.suggestions.hidden = true;
+    const first = game.guesses[0];
+    showMessage(els.message, feedbackLine(game, first), 'info');
   } else if (game.guesses.length > 0) {
     const last = game.guesses[game.guesses.length - 1];
     showMessage(els.message, feedbackLine(game, last), last.correct ? 'good' : 'info');
   }
   refresh();
-  if (shotName === 'how') renderSuggestions(els.suggestions, currentMatches, 0);
 } else {
   startRound('daily');
 }
