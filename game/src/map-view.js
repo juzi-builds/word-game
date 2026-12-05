@@ -1,0 +1,173 @@
+// Drawing the atlas: an SVG map of meaning with glowing regions, the rings each
+// guess drops, and the star that marks the hidden word once it is found. The
+// map is the game's main feedback — a player reads the round off it at a glance.
+
+import { ZONES, zoneById } from './atlas-data.js';
+import { remainingCandidates } from './game-state.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** Ring colour for a closeness score: ice blue when freezing, ember red when hot. */
+export function ringColorForCloseness(closeness) {
+  const stops = [
+    [0, [76, 201, 240]], // freezing: ice blue
+    [45, [72, 202, 228]],
+    [65, [144, 224, 178]],
+    [80, [255, 209, 102]], // warm: gold
+    [90, [244, 132, 95]],
+    [100, [239, 71, 111]], // scorching: ember red
+  ];
+  for (let i = 1; i < stops.length; i += 1) {
+    if (closeness <= stops[i][0]) {
+      const [at, rgb] = stops[i];
+      const [prevAt, prevRgb] = stops[i - 1];
+      const t = (closeness - prevAt) / (at - prevAt);
+      const mix = rgb.map((v, k) => Math.round(prevRgb[k] + (v - prevRgb[k]) * t));
+      return `rgb(${mix[0]}, ${mix[1]}, ${mix[2]})`;
+    }
+  }
+  return 'rgb(239, 71, 111)';
+}
+
+function el(name, attrs = {}, text = null) {
+  const node = document.createElementNS(SVG_NS, name);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  if (text !== null) node.textContent = text;
+  return node;
+}
+
+/** The faint latitude/longitude grid under everything, every ten map units. */
+function drawGrid(svg) {
+  const grid = el('g', { class: 'map-grid' });
+  for (let v = 10; v < 100; v += 10) {
+    grid.appendChild(el('line', { x1: v, y1: 0, x2: v, y2: 100 }));
+    grid.appendChild(el('line', { x1: 0, y1: v, x2: 100, y2: v }));
+  }
+  svg.appendChild(grid);
+}
+
+/** One glowing territory per region of meaning, with its name in bold capitals. */
+function drawZones(svg) {
+  const defs = el('defs');
+  for (const zone of ZONES) {
+    const grad = el('radialGradient', { id: `zone-${zone.id}` });
+    grad.appendChild(el('stop', { offset: '0%', 'stop-color': zone.color, 'stop-opacity': '0.42' }));
+    grad.appendChild(el('stop', { offset: '70%', 'stop-color': zone.color, 'stop-opacity': '0.16' }));
+    grad.appendChild(el('stop', { offset: '100%', 'stop-color': zone.color, 'stop-opacity': '0' }));
+    defs.appendChild(grad);
+  }
+  svg.appendChild(defs);
+  for (const zone of ZONES) {
+    svg.appendChild(el('circle', { cx: zone.cx, cy: zone.cy, r: zone.r, fill: `url(#zone-${zone.id})`, class: 'zone-blob' }));
+  }
+  for (const zone of ZONES) {
+    const layout = LABEL_LAYOUT[zone.id];
+    layout.lines.forEach((line, index) => {
+      const label = el('text', {
+        x: layout.x,
+        y: layout.y + index * 3.6,
+        class: 'zone-label',
+        'text-anchor': layout.anchor,
+      }, line);
+      svg.appendChild(label);
+    });
+  }
+}
+
+/** Where each region's name sits: hand-placed so no label clips or collides. */
+const LABEL_LAYOUT = {
+  wild: { lines: ['WILD THINGS'], x: 17, y: 6.5, anchor: 'middle' },
+  nature: { lines: ['NATURE &', 'WEATHER'], x: 1.6, y: 43.5, anchor: 'start' },
+  food: { lines: ['FOOD & DRINK'], x: 25.5, y: 70.5, anchor: 'middle' },
+  home: { lines: ['HOME & THINGS'], x: 53, y: 76.5, anchor: 'middle' },
+  body: { lines: ['BODY &', 'FEELINGS'], x: 47, y: 38.5, anchor: 'middle' },
+  places: { lines: ['PLACES & TRAVEL'], x: 81, y: 67.5, anchor: 'middle' },
+  machines: { lines: ['MACHINES &', 'TOOLS'], x: 98.4, y: 34.5, anchor: 'end' },
+  sky: { lines: ['SKY, TIME', '& IDEAS'], x: 77, y: 5, anchor: 'middle' },
+};
+
+/** A small compass rose in the corner, because every atlas deserves one. */
+function drawCompass(svg) {
+  const g = el('g', { class: 'compass', transform: 'translate(4.8 94.8)' });
+  g.appendChild(el('circle', { r: 3.4 }));
+  g.appendChild(el('path', { d: 'M0 -3 L0.8 0 L0 3 L-0.8 0 Z', class: 'compass-n' }));
+  g.appendChild(el('path', { d: 'M-3 0 L0 0.8 L3 0 L0 -0.8 Z', class: 'compass-e' }));
+  g.appendChild(el('text', { y: -4.2, 'text-anchor': 'middle', class: 'compass-label' }, 'N'));
+  svg.appendChild(g);
+}
+
+/**
+ * The ring-band one guess drops: a glowing annulus one ring-mark wide, with a
+ * bright centre line. The hidden word lies somewhere inside the band.
+ */
+function drawGuessRing(svg, guess, isLatest) {
+  const color = ringColorForCloseness(guess.closeness);
+  const band = el('circle', {
+    cx: guess.x,
+    cy: guess.y,
+    r: guess.ringRadius,
+    class: isLatest ? 'guess-band ring-new' : 'guess-band',
+    stroke: color,
+  });
+  svg.appendChild(band);
+  const ring = el('circle', {
+    cx: guess.x,
+    cy: guess.y,
+    r: guess.ringRadius,
+    class: 'guess-ring',
+    stroke: color,
+  });
+  svg.appendChild(ring);
+  svg.appendChild(el('circle', { cx: guess.x, cy: guess.y, r: 1.05, class: 'guess-dot', fill: color }));
+  if (guess.correct) return; // the gold star and its label mark this spot instead
+  const label = el('text', {
+    x: guess.x,
+    y: guess.y > 60 ? guess.y + 3.7 : guess.y - 1.9, // low words label below, clear of region names
+    class: 'guess-label',
+    'text-anchor': 'middle',
+    fill: color,
+  }, guess.word);
+  svg.appendChild(label);
+}
+
+/** Dots for the words the rings have not ruled out, once few enough to show. */
+function drawCandidateDots(svg, game) {
+  if (game.status !== 'playing' || game.guesses.length === 0) return;
+  const candidates = remainingCandidates(game);
+  if (candidates.length > 14) return;
+  for (const candidate of candidates) {
+    svg.appendChild(el('circle', { cx: candidate.x, cy: candidate.y, r: 0.62, class: 'candidate-dot' }));
+  }
+}
+
+/** The gold star that marks the hidden word once the round reveals it. */
+function drawTargetStar(svg, game) {
+  if (game.status === 'playing') return;
+  const { x, y, word } = game.target;
+  const star = el('path', {
+    d: 'M0 -3.2 L0.95 -1.05 L3.1 -1.05 L1.4 0.4 L2 2.6 L0 1.35 L-2 2.6 L-1.4 0.4 L-3.1 -1.05 L-0.95 -1.05 Z',
+    class: 'target-star',
+    transform: `translate(${x} ${y})`,
+  });
+  svg.appendChild(star);
+  svg.appendChild(el('text', { x, y: y + 5.6, class: 'target-label', 'text-anchor': 'middle' }, word.toUpperCase()));
+}
+
+/**
+ * Render the whole atlas for the current round into `svg`: grid, regions,
+ * every guess ring (oldest first, so the newest glows on top), the surviving
+ * candidate dots, and the star when the word is revealed.
+ */
+export function renderAtlas(svg, game) {
+  svg.replaceChildren();
+  drawGrid(svg);
+  drawZones(svg);
+  drawCandidateDots(svg, game);
+  game.guesses.forEach((guess, index) => {
+    drawGuessRing(svg, guess, index === game.guesses.length - 1);
+  });
+  drawTargetStar(svg, game);
+  drawCompass(svg);
+  const zone = zoneById(game.target.zone);
+  svg.setAttribute('aria-label', `Atlas of meaning. ${game.guesses.length} guesses made. The hidden word is somewhere ${game.status === 'playing' ? 'on the rings' : `in ${zone.name}`}.`);
+}

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lexis Atlas — Triangulate the Hidden Word</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='44' fill='%2310233a' stroke='%23ffd166' stroke-width='6'/%3E%3Cpath d='M50 14 L62 50 L50 86 L38 50 Z' fill='%23ffd166'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <h1>🧭 LEXIS ATLAS</h1>
+    <p class="tagline">Triangulate the hidden word — a word game played on a map of meaning, not letters.</p>
+  </div>
+  <div class="header-chips">
+    <span class="chip" id="mode-label">Daily Atlas</span>
+    <span class="chip" id="streak-chip">No streak yet</span>
+    <span class="chip" id="best-chip">Best: —</span>
+    <span class="chip" id="bonus-chip">Spread your first 3 guesses for +100</span>
+  </div>
+  <div class="mode-switch" role="group" aria-label="Game mode">
+    <button type="button" id="mode-daily" class="mode-btn mode-active">Daily Atlas</button>
+    <button type="button" id="mode-free" class="mode-btn">Free Play</button>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="panel">
+    <section class="howto" aria-label="How to play">
+      <h2>How to play</h2>
+      <ol>
+        <li>A secret word hides on this <strong>atlas of meaning</strong> — near its kin, far from strangers. <em>dog</em> lives beside <em>cat</em>; <em>computer</em> is oceans away.</li>
+        <li><strong>Type any charted word</strong>, press <kbd>Enter</kbd>. Your guess drops a glowing <strong>ring-band</strong>: the hidden word lies <strong>inside it</strong>, at that meaning-distance.</li>
+        <li>Bands cross in lens-shaped patches. <strong>Three or four corner the word</strong> to a handful of names. Spread early guesses wide, like a surveyor.</li>
+        <li>Find it in <strong>12 guesses</strong>. Fewer guesses score more; hints cost points.</li>
+      </ol>
+      <p class="controls-line">Controls: type · <kbd>↑</kbd><kbd>↓</kbd> pick · <kbd>Enter</kbd> guess · click a chip.</p>
+    </section>
+
+    <section class="play-box" aria-label="Make a guess">
+      <div class="pips-row">
+        <span class="pips-label">Guesses</span>
+        <span id="guess-pips" class="pips"></span>
+      </div>
+      <div class="input-wrap">
+        <input id="guess-input" type="text" placeholder="Type a charted word… e.g. ocean" autocomplete="off" aria-label="Your guess">
+        <ul id="suggestions" class="suggestions" hidden></ul>
+      </div>
+      <p id="message" class="message message-info" role="status" aria-live="polite"></p>
+      <div id="candidates" class="candidates"></div>
+      <div class="action-row">
+        <button type="button" id="hint-zone" class="ghost-btn">Hint: region −150</button>
+        <button type="button" id="hint-letter" class="ghost-btn">Hint: letter −200</button>
+        <button type="button" id="give-up" class="ghost-btn danger">Give up</button>
+        <button type="button" id="new-game" class="ghost-btn">New game</button>
+      </div>
+    </section>
+
+    <section class="history-box" aria-label="Guess history">
+      <h2>Your rings, closest first</h2>
+      <ul id="history" class="history"></ul>
+    </section>
+  </aside>
+
+  <section class="map-wrap" aria-label="The atlas of meaning">
+    <svg id="atlas" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" role="img"></svg>
+    <div class="legend">
+      <span>Freezing</span>
+      <span class="legend-bar"></span>
+      <span>Scorching</span>
+      <span class="legend-note">Ring colour = closeness · the word lies inside every band</span>
+    </div>
+    <div id="end-panel" class="end-panel" hidden></div>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>Lexis Atlas — every word on this map sits beside its kin in meaning. Triangulate wisely: wide anchors first, then close in. Daily word resets at midnight UTC.</p>
+</footer>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
