@@ -504,7 +504,8 @@ kbd {
 @media (max-width: 900px) {
   html, body { height: auto; }
   body { overflow-y: auto; }
-  .layout { grid-template-columns: 1fr; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .panel, .map-wrap { min-width: 0; }
   .map-wrap { order: -1; min-height: 52vh; }
   .panel { overflow: visible; }
   .history-row { grid-template-columns: 84px 1fr 110px; }
@@ -516,6 +517,18 @@ kbd {
   .end-columns { flex-direction: column; align-items: stretch; }
   .topbar { padding: 8px 14px 4px; }
   .layout, .footer { padding-left: 14px; padding-right: 14px; }
+}
+
+/* Narrow phones: the pips row must shrink, never push the page sideways. */
+@media (max-width: 480px) {
+  .pips-row { gap: 7px; }
+  .pips { gap: 3px; }
+  .pip { width: 9px; height: 9px; }
+}
+@media (max-width: 340px) {
+  .pips-label { font-size: 10.5px; letter-spacing: 0; }
+  .pips { gap: 2px; }
+  .pip { width: 7px; height: 7px; }
 }
 
 /* Keyboard players get a clear focus ring on every control. */

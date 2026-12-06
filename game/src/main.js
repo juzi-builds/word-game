@@ -607,7 +607,7 @@ els.input.addEventListener('keydown', (event) => {
     if (currentMatches.length === 0) return;
     activeSuggestion = (activeSuggestion + (event.key === 'ArrowDown' ? 1 : -1) + currentMatches.length) % currentMatches.length;
     suggestionArmed = true;
-    renderSuggestions(els.suggestions, currentMatches, activeSuggestion);
+    renderSuggestions(els.suggestions, currentMatches, activeSuggestion, true);
   } else if (event.key === 'Enter') {
     event.preventDefault(); // the guess is ours; never let Enter fall through to a focused button
     const typed = els.input.value.trim().toLowerCase();
@@ -632,34 +632,37 @@ els.input.addEventListener('keydown', (event) => {
 // A click-guess re-renders the chips/dots under the cursor; swallow the
 // second half of an accidental double-click so it cannot guess twice.
 let lastClickGuessAt = 0;
-function clickGuess(word) {
+function clickGuess(word, viaKeyboard = false) {
   const now = Date.now();
   if (now - lastClickGuessAt < 250) return;
   lastClickGuessAt = now;
   playGuess(word);
+  // The guessed chip/dot is re-rendered away, dropping keyboard focus to
+  // the body; hand it back to the guess box so typing can continue.
+  if (viaKeyboard && game.status === 'playing') els.input.focus();
 }
 
 els.suggestions.addEventListener('click', (event) => {
   const item = event.target.closest('[data-word]');
-  if (item) clickGuess(item.dataset.word);
+  if (item) clickGuess(item.dataset.word, event.detail === 0);
 });
 
 els.candidates.addEventListener('click', (event) => {
   const chip = event.target.closest('[data-word]');
-  if (chip) clickGuess(chip.dataset.word);
+  if (chip) clickGuess(chip.dataset.word, event.detail === 0);
 });
 
 // Candidate dots on the map are guesses waiting to happen.
 els.svg.addEventListener('click', (event) => {
   const dot = event.target.closest('[data-word]');
-  if (dot) clickGuess(dot.dataset.word);
+  if (dot) clickGuess(dot.dataset.word, event.detail === 0);
 });
 els.svg.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' && event.key !== ' ') return;
   const dot = event.target.closest?.('[data-word]');
   if (dot) {
     event.preventDefault();
-    clickGuess(dot.dataset.word);
+    clickGuess(dot.dataset.word, true);
   }
 });
 
@@ -728,7 +731,11 @@ els.giveUp.addEventListener('click', () => {
 
 els.newGame.addEventListener('click', () => {
   if (game.mode === 'daily' && game.status === 'playing' && game.guesses.length > 0) {
-    showMessage(els.message, 'One atlas a day — today\'s round keeps its rings. Free Play deals a fresh word any time.', 'info');
+    // A round pinned to yesterday (started before UTC midnight) says so.
+    const pinned = game.dateText && game.dateText !== todayText();
+    showMessage(els.message, pinned
+      ? `That round belongs to ${game.dateText} and keeps its rings — Daily Atlas deals today's word.`
+      : 'One atlas a day — today\'s round keeps its rings. Free Play deals a fresh word any time.', 'info');
     return;
   }
   startRound(game.mode === 'daily' && game.status !== 'playing' ? 'free' : game.mode);

@@ -289,15 +289,15 @@ export function renderBrowse(el, game, found = new Set()) {
 }
 
 /** Suggestion rows under the input: charted words matching what was typed. */
-export function renderSuggestions(listEl, matches, activeIndex) {
+export function renderSuggestions(listEl, matches, activeIndex, armed = false) {
   listEl.replaceChildren();
   matches.forEach((match, index) => {
     const item = document.createElement('li');
-    item.className = index === activeIndex ? 'suggestion active' : 'suggestion';
+    item.className = armed && index === activeIndex ? 'suggestion active' : 'suggestion';
     item.dataset.word = match.word;
     item.id = `suggestion-${index}`;
     item.setAttribute('role', 'option');
-    item.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false');
+    item.setAttribute('aria-selected', armed && index === activeIndex ? 'true' : 'false');
     item.innerHTML = `<span>${match.word}</span><span class="suggestion-zone">${zoneById(match.zone).name}</span>`;
     listEl.appendChild(item);
   });
@@ -305,7 +305,8 @@ export function renderSuggestions(listEl, matches, activeIndex) {
   const input = document.getElementById('guess-input');
   if (input) {
     input.setAttribute('aria-expanded', matches.length > 0 ? 'true' : 'false');
-    if (matches.length > 0) input.setAttribute('aria-activedescendant', `suggestion-${activeIndex}`);
+    // Only claim an active descendant once the player has arrow-armed one.
+    if (armed && matches.length > 0) input.setAttribute('aria-activedescendant', `suggestion-${activeIndex}`);
     else input.removeAttribute('aria-activedescendant');
   }
 }
