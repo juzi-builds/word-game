@@ -45,7 +45,10 @@ const BLITZ_KEY = 'lexis-atlas-blitz-best';
 const BLITZ_MS = 180_000;
 // Staging aid in the ?shot= family: ?blitz-ms= shortens the sprint so
 // automated tests can exercise the time-out path.
-const blitzMsOverride = Number(new URLSearchParams(location.search).get('blitz-ms')) || null;
+const blitzMsOverride = (() => {
+  const value = Number(new URLSearchParams(location.search).get('blitz-ms'));
+  return value > 0 ? value : null;
+})();
 let blitz = null; // { endsAt, score, found, used, over, partial, partialWord, newBest }
 let blitzTickSecond = -1;
 let game = null;
@@ -235,7 +238,7 @@ function endBlitz() {
   blitz.score += blitz.partial;
   const stored = loadBlitzBest();
   blitz.newBest = !stored || blitz.score > stored.score;
-  if (blitz.newBest) {
+  if (blitz.newBest && !shotName) {
     try {
       localStorage.setItem(BLITZ_KEY, JSON.stringify({ score: blitz.score, words: blitz.found.length }));
     } catch { /* private mode: the sprint still counts for this visit */ }
@@ -251,6 +254,13 @@ function refresh() {
   renderGuessPips(els.pips, game);
   renderCandidates(els.candidates, game);
   renderHeader(els, game, currentStreak(), loadFound().size);
+  if (blitz && game.mode === 'blitz') {
+    // In a sprint the craft chips would promise points blitz does not pay:
+    // show the sprint's own numbers instead.
+    els.bonus.textContent = `⚡ ${blitz.score} pts`;
+    els.trail.textContent = `${blitz.found.length} charted`;
+    els.trail.classList.remove('trail-live');
+  }
   if (browseOpen) renderBrowse(els.browse, game, loadFound());
   const inBlitz = Boolean(blitz) && game.mode === 'blitz';
   els.blitzStatus.hidden = !inBlitz;
@@ -295,6 +305,11 @@ function updateTimer() {
       blitzTickSecond = second;
       tickBlip();
     }
+    return;
+  }
+  if (blitz && game.mode === 'blitz' && blitz.over) {
+    els.timer.classList.remove('low');
+    els.timer.textContent = '⏱ 0:00';
     return;
   }
   els.timer.classList.remove('low');
@@ -367,6 +382,7 @@ function startRound(mode) {
 
 /** Play the word in the input (or a clicked candidate chip). */
 function playGuess(word) {
+  if (blitz && blitz.over) return; // the sprint is closed: chips and dots rest too
   const result = submitGuess(game, word, Date.now());
   if (!result.ok) {
     showMessage(els.message, result.reason, 'bad');

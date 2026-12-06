@@ -262,7 +262,9 @@ export function feedbackLine(game, guess) {
   const remaining = remainingCandidates(game).length;
   const parts = [`${guess.word} is ${warmthWord(guess.closeness)} (${guess.closeness}%).`];
   if (game.guesses.length === 1) parts.push('Your first ring is on the map.');
-  else if (guess.trailStep > 0) parts.push(`Closer — trail ×${guess.trailStep}, +${trailBonusForStep(guess.trailStep)} banked.`);
+  else if (guess.trailStep > 0) parts.push(game.mode === 'blitz'
+    ? `Closer — trail ×${guess.trailStep}, keep closing!`
+    : `Closer — trail ×${guess.trailStep}, +${trailBonusForStep(guess.trailStep)} banked.`);
   else if (best && best.word !== guess.word && best.closeness === guess.closeness) parts.push(`Tied with ${best.word} at ${best.closeness}% — just as close.`);
   else if (best) parts.push(`Your best is still ${best.word} at ${best.closeness}%.`);
   parts.push(game.guesses.length === 1
