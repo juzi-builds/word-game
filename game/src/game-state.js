@@ -5,7 +5,7 @@
 // patches; a thoughtful player triangulates the word the way a surveyor fixes
 // a point on a map, then names it from the words that patch contains.
 
-import { WORD_BY_NAME, WORDS, distanceBetween, zoneById } from './atlas-data.js';
+import { WORD_BY_NAME, WORDS, distanceBetween, hashString, zoneById } from './atlas-data.js';
 
 export const MAX_GUESSES = 12;
 export const HINT_ZONE_COST = 150;
@@ -16,6 +16,28 @@ export const TRIANGULATION_BONUS = 100;
 export const RING_BAND = 10;
 /** The farthest two charted words sit apart on this atlas (lion to suitcase). */
 export const MAX_DISTANCE = 121;
+
+/**
+ * The daily quest: one extra challenge pinned to today's word, rotating by
+ * date so every day asks for a different kind of surveying. The verdict is
+ * derived from the finished round, so a restored daily judges identically.
+ */
+const QUESTS = [
+  { id: 'swift', text: 'find it in 6 guesses or fewer', test: (g) => g.guesses.length <= 6 },
+  { id: 'pure', text: 'find it with no hints', test: (g) => !g.hintsUsed.compass && !g.hintsUsed.zone && !g.hintsUsed.letter },
+  { id: 'surveyor', text: 'earn the triangulation bonus', test: (g) => triangulationBonus(g) > 0 },
+  { id: 'swiftclock', text: 'find it in under 2:00', test: (g) => (g.elapsedMs ?? Infinity) < 120_000 },
+];
+
+/** Today's quest, the same for everyone on a date. */
+export function dailyQuest(dateText) {
+  return QUESTS[hashString(`lexis-quest:${dateText}`) % QUESTS.length];
+}
+
+/** Did this finished daily round complete its quest? */
+export function questDone(game, quest) {
+  return game.status === 'won' && quest.test(game);
+}
 
 /** Which ring-band a true distance falls in: band 0 is 0–10 units, and so on. */
 export function bandIndexOf(distance) {

@@ -14,7 +14,8 @@ function stagedRound(targetWord, guesses, elapsedMs, mode = 'free') {
 
 /**
  * The four scenes tell one round's story — the hidden word is whale:
- * - how: one ring on the map and the next guess being typed, controls live.
+ * - how: the daily round — one ring on the map, the next guess being typed,
+ *   today's quest pinned above the guess box.
  * - play: a blitz mid-sprint — two words charted, the third cornered to two
  *   names with the clock running.
  * - cover: four bands cross by the water and corner the word to two names;
@@ -37,6 +38,6 @@ export function stageShot(name) {
     }
     case 'how':
     default:
-      return stagedRound('whale', ['dog'], 12_000);
+      return stagedRound('whale', ['dog'], 12_000, 'daily');
   }
 }

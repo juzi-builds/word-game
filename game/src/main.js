@@ -3,7 +3,7 @@
 // game-state.js; this file only connects them to the page.
 
 import { WORDS, WORD_BY_NAME, dailyTarget, targetPool } from './atlas-data.js';
-import { applyHint, bestGuess, createGame, feedbackLine, formatElapsed, giveUp, scoreBreakdownFor, scoreForWin, submitGuess } from './game-state.js';
+import { applyHint, bestGuess, createGame, dailyQuest, feedbackLine, formatElapsed, giveUp, questDone, scoreBreakdownFor, scoreForWin, submitGuess } from './game-state.js';
 import { renderAtlas } from './map-view.js';
 import { blitzShareText, renderBlitzEnd, renderBrowse, renderCandidates, renderEndScreen, renderGuessPips, renderHeader, renderHistory, renderSuggestions, shareText, showMessage } from './ui.js';
 import { guessBlip, refuseThud, tickBlip, winChime } from './sound.js';
@@ -33,6 +33,7 @@ const els = {
   freeBtn: document.getElementById('mode-free'),
   blitzBtn: document.getElementById('mode-blitz'),
   blitzStatus: document.getElementById('blitz-status'),
+  questLine: document.getElementById('quest-line'),
   browseToggle: document.getElementById('browse-toggle'),
   browse: document.getElementById('browse'),
 };
@@ -161,7 +162,7 @@ function currentStreak() {
  * erase a bad start or replay a revealed word.
  */
 function saveDaily() {
-  if (game.mode !== 'daily') return;
+  if (game.mode !== 'daily' || shotName) return;
   // Bank the clock as it stands, so refreshing can never restart it at zero
   // and farm the speed bonus; time away from the page simply does not count.
   const elapsedMs = game.elapsedMs ?? (game.startedAt != null ? Date.now() - game.startedAt : 0);
@@ -203,6 +204,9 @@ function restoreDaily() {
       restored.score = scoreForWin(restored);
       restored.atlasCount = loadFound().size;
       restored.streakCount = currentStreak();
+      const quest = dailyQuest(todayText());
+      restored.questText = quest.text;
+      restored.questDone = questDone(restored, quest);
     }
   }
   return restored;
@@ -264,6 +268,16 @@ function refresh() {
   if (browseOpen) renderBrowse(els.browse, game, loadFound());
   const inBlitz = Boolean(blitz) && game.mode === 'blitz';
   els.blitzStatus.hidden = !inBlitz;
+  els.questLine.hidden = game.mode !== 'daily';
+  if (game.mode === 'daily') {
+    const quest = dailyQuest(todayText());
+    els.questLine.dataset.quest = quest.id;
+    els.questLine.innerHTML = game.status === 'won'
+      ? (questDone(game, quest) ? `<strong>★ Quest complete</strong> — ${quest.text}!` : `Quest missed — today asked: ${quest.text}.`)
+      : game.status === 'playing'
+        ? `<strong>★ Today's quest:</strong> ${quest.text}.`
+        : `Today's quest was: ${quest.text}.`;
+  }
   if (inBlitz) {
     els.blitzStatus.textContent = blitz.over
       ? `⚡ Blitz over · Score ${blitz.score}`
@@ -421,7 +435,12 @@ function playGuess(word) {
   saveDaily();
   if (guess.correct) {
     winChime();
-    if (game.mode === 'daily') game.streakCount = recordDailyWin();
+    if (game.mode === 'daily') {
+      game.streakCount = recordDailyWin();
+      const quest = dailyQuest(todayText());
+      game.questText = quest.text;
+      game.questDone = questDone(game, quest);
+    }
     const charted = recordFound(game.target.word);
     game.newAtlasEntry = charted.isNew;
     game.atlasCount = charted.count;
@@ -588,8 +607,8 @@ if (shotName) {
     ];
     leaderboardHighlight = 0;
   }
-  els.dailyBtn.classList.remove('mode-active');
-  els.freeBtn.classList.toggle('mode-active', shotName !== 'play');
+  els.dailyBtn.classList.toggle('mode-active', shotName === 'how');
+  els.freeBtn.classList.toggle('mode-active', shotName === 'cover' || shotName === 'win');
   els.blitzBtn.classList.toggle('mode-active', shotName === 'play');
   if (shotName === 'how') {
     // Mid-typing frame: next guess ready, feedback readable, ring on the map.

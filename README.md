@@ -17,7 +17,8 @@ bonus for a fast finish — all itemised on the end screen next to your
 best-rounds leaderboard. Every word you find is charted in your personal
 atlas collection (★ n/256, starred in the word list) — collect them all.
 Daily word with a streak (one attempt a day, kept
-between visits), free play, and **Blitz** — a three-minute sprint to chart
+between visits) and a rotating daily quest (win in ≤6 guesses, hint-free,
+triangulated, or under 2:00), free play, and **Blitz** — a three-minute sprint to chart
 as many words as you can (faster finds score more, partial credit for the
 word in progress when time runs out, best blitz remembered). A browsable
 word atlas for planning anchors,
