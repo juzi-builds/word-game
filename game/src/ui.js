@@ -44,6 +44,14 @@ export function renderCandidates(el, game) {
   el.replaceChildren();
   if (game.status !== 'playing') return;
   const candidates = remainingCandidates(game);
+  if (game.hard && game.guesses.length > 0) {
+    // Hard mode: the count stays honest, the names stay hidden.
+    const line = document.createElement('p');
+    line.className = 'candidates-line';
+    line.innerHTML = `Words still inside every ring-band: <strong>${candidates.length}</strong> — <span class="candidates-tip">hard mode hides the dots; survey by rings alone</span>`;
+    el.appendChild(line);
+    return;
+  }
   const line = document.createElement('p');
   line.className = 'candidates-line';
   if (game.guesses.length === 0) {
@@ -112,6 +120,7 @@ function breakdownHtml(game) {
     ['Triangulation bonus', b.triangulation],
     ['Trail bonus', b.trail],
     [`Speed (${formatElapsed(game.elapsedMs)})`, b.time],
+    ['Hard mode', b.hard || 0],
     ['Hints', -b.hintCost],
     ['Minimum score', b.floor],
   ].filter(([, value]) => value !== 0);
@@ -184,6 +193,52 @@ export function renderBlitzEnd(panelEl, blitz, best, atlasCount) {
 }
 
 /** The shareable blitz result text. */
+/**
+ * The surveyor's lifetime stats: rounds, accuracy, streaks, quest stars,
+ * blitz best, and how much of each region of the atlas has been charted.
+ */
+export function renderStats(panelEl, { stats, found, streak, blitzBest }) {
+  const winRate = stats.played > 0 ? Math.round((stats.won / stats.played) * 100) : 0;
+  const avgGuesses = stats.won > 0 ? (stats.guessesTotal / stats.won).toFixed(1) : '—';
+  const tiles = [
+    [stats.played, 'rounds played'],
+    [stats.won, 'words found'],
+    [`${winRate}%`, 'win rate'],
+    [avgGuesses, 'avg guesses'],
+    [stats.bestScore || '—', 'best score'],
+    [`🔥 ${streak}`, 'daily streak'],
+    [`★ ${stats.questsDone}`, 'quests done'],
+    [blitzBest ? blitzBest.score : '—', 'best blitz'],
+  ].map(([value, label]) => `<div class="stat-tile"><b>${value}</b><span>${label}</span></div>`).join('');
+  const mastery = ZONES.map((zone) => {
+    const total = WORDS.filter(([, , , z]) => z === zone.id).length;
+    const got = WORDS.filter(([word, , , z]) => z === zone.id && found.has(word)).length;
+    const pct = total > 0 ? Math.round((got / total) * 100) : 0;
+    return `<div class="zone-mastery-row"><span class="zone-name">${zone.name}</span><span class="history-bar"><span style="width:${pct}%;background:${zone.color}"></span></span><span class="zone-count">${got}/${total}</span></div>`;
+  }).join('');
+  panelEl.innerHTML = `
+    <h3>📊 Surveyor's stats</h3>
+    <div class="stats-grid">${tiles}</div>
+    <div class="zone-mastery">${mastery}</div>
+    <div class="end-buttons"><button type="button" id="stats-close" class="primary-btn">Back to the atlas</button></div>`;
+}
+
+/** The past week's daily words, each replayable as a fresh round. */
+export function renderArchive(panelEl, entries, found) {
+  const rows = entries.map((entry) => `
+    <div class="archive-row">
+      <span class="archive-date">${entry.date}</span>
+      <span class="archive-word">${found.has(entry.word) ? '★ ' : ''}${entry.word}</span>
+      <span class="archive-zone">${entry.zone}</span>
+      <button type="button" class="ghost-btn archive-play" data-date="${entry.date}">Play</button>
+    </div>`).join('');
+  panelEl.innerHTML = `
+    <h3>🗓 Past dailies</h3>
+    <p class="end-atlas">The last seven daily words — replay any of them as a fresh round. ★ marks words already in your atlas.</p>
+    ${rows}
+    <div class="end-buttons"><button type="button" id="archive-close" class="primary-btn">Back to the atlas</button></div>`;
+}
+
 export function blitzShareText(blitz, atlasCount) {
   const words = blitz.found.map((f) => f.word).join(' → ');
   return `Lexis Atlas Blitz — ${blitz.found.length} ${blitz.found.length === 1 ? 'word' : 'words'} in 3:00 · score ${blitz.score}\n${words || 'no words charted'}\natlas ${atlasCount}/${WORDS.length}`;

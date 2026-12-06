@@ -2,10 +2,10 @@
 // keeping the map and panels in step with the round. The rules live in
 // game-state.js; this file only connects them to the page.
 
-import { WORDS, WORD_BY_NAME, dailyTarget, targetPool } from './atlas-data.js';
+import { WORDS, WORD_BY_NAME, dailyTarget, targetPool, zoneById } from './atlas-data.js';
 import { applyHint, bestGuess, createGame, dailyQuest, feedbackLine, formatElapsed, giveUp, questDone, scoreBreakdownFor, scoreForWin, submitGuess } from './game-state.js';
 import { renderAtlas } from './map-view.js';
-import { blitzShareText, renderBlitzEnd, renderBrowse, renderCandidates, renderEndScreen, renderGuessPips, renderHeader, renderHistory, renderSuggestions, shareText, showMessage } from './ui.js';
+import { blitzShareText, renderArchive, renderBlitzEnd, renderBrowse, renderCandidates, renderEndScreen, renderGuessPips, renderHeader, renderHistory, renderStats, renderSuggestions, shareText, showMessage } from './ui.js';
 import { guessBlip, refuseThud, tickBlip, winChime } from './sound.js';
 import { stageShot } from './shots.js';
 
@@ -36,6 +36,11 @@ const els = {
   questLine: document.getElementById('quest-line'),
   browseToggle: document.getElementById('browse-toggle'),
   browse: document.getElementById('browse'),
+  hardToggle: document.getElementById('hard-toggle'),
+  statsBtn: document.getElementById('stats-btn'),
+  archiveBtn: document.getElementById('archive-btn'),
+  statsPanel: document.getElementById('stats-panel'),
+  archivePanel: document.getElementById('archive-panel'),
 };
 
 const STREAK_KEY = 'lexis-atlas-streak';
@@ -43,6 +48,8 @@ const LEADERBOARD_KEY = 'lexis-atlas-best-rounds';
 const DAILY_KEY = 'lexis-atlas-daily';
 const FOUND_KEY = 'lexis-atlas-found';
 const BLITZ_KEY = 'lexis-atlas-blitz-best';
+const STATS_KEY = 'lexis-atlas-stats';
+const HARD_KEY = 'lexis-atlas-hard';
 const BLITZ_MS = 180_000;
 // Staging aid in the ?shot= family: ?blitz-ms= shortens the sprint so
 // automated tests can exercise the time-out path.
@@ -128,6 +135,52 @@ function todayText() {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** Hard mode preference: candidate dots and chips stay hidden for +100. */
+let hardMode = (() => {
+  try { return localStorage.getItem(HARD_KEY) === '1'; } catch { return false; }
+})();
+
+/** Lifetime surveyor stats, kept between visits. */
+function loadStats() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(STATS_KEY));
+    return { played: 0, won: 0, guessesTotal: 0, bestScore: 0, questsDone: 0, ...(parsed || {}) };
+  } catch {
+    return { played: 0, won: 0, guessesTotal: 0, bestScore: 0, questsDone: 0 };
+  }
+}
+
+/** Fold a finished daily/free round into the lifetime stats, once. */
+function recordRoundEnd() {
+  if (game.statsRecorded || game.mode === 'blitz' || shotName) return;
+  game.statsRecorded = true;
+  const stats = loadStats();
+  stats.played += 1;
+  if (game.status === 'won') {
+    stats.won += 1;
+    stats.guessesTotal += game.guesses.length;
+    stats.bestScore = Math.max(stats.bestScore, game.score);
+    if (game.mode === 'daily' && game.questDone) stats.questsDone += 1;
+  }
+  try { localStorage.setItem(STATS_KEY, JSON.stringify(stats)); } catch { /* private mode */ }
+}
+
+/** The last seven daily words before today, newest first. */
+function archiveEntries() {
+  const entries = [];
+  for (let back = 1; back <= 7; back += 1) {
+    const date = new Date(Date.now() - back * 86400000).toISOString().slice(0, 10);
+    const target = dailyTarget(date);
+    entries.push({ date, word: target.word, zone: zoneById(target.zone).name });
+  }
+  return entries;
+}
+
+function closeInfoPanels() {
+  els.statsPanel.hidden = true;
+  els.archivePanel.hidden = true;
+}
+
 /** The daily streak, kept between visits: { lastWonDate, count }. */
 function loadStreak() {
   try {
@@ -172,6 +225,7 @@ function saveDaily() {
     hintsUsed: game.hintsUsed,
     status: game.status,
     elapsedMs,
+    hard: game.hard,
   };
   try { localStorage.setItem(DAILY_KEY, JSON.stringify(record)); } catch { /* private mode */ }
 }
@@ -191,7 +245,7 @@ function restoreDaily() {
   const record = loadDaily();
   // Resume the banked clock where it left off, never back at zero.
   const resumedStart = Date.now() - (record?.elapsedMs ?? 0);
-  const restored = createGame(target, 'daily', { now: resumedStart });
+  const restored = createGame(target, 'daily', { now: resumedStart, hard: record?.hard ?? hardMode });
   if (record) {
     restored.hintsUsed = { ...record.hintsUsed };
     for (const word of record.guesses) submitGuess(restored, word);
@@ -230,7 +284,7 @@ function dealBlitzWord() {
   const target = pool[Math.floor(Math.random() * pool.length)];
   blitz.used.add(target.word);
   blitz.dealt = (blitz.dealt || 0) + 1;
-  return createGame(target, 'blitz', { now: Date.now() });
+  return createGame(target, 'blitz', { now: Date.now(), hard: hardMode });
 }
 
 /** Time's up: bank partial credit for the word in progress and close the sprint. */
@@ -370,8 +424,9 @@ function startRound(mode) {
   } else {
     blitz = null;
     const pool = targetPool(false);
-    game = createGame(pool[Math.floor(Math.random() * pool.length)], 'free', { now: Date.now() });
+    game = createGame(pool[Math.floor(Math.random() * pool.length)], 'free', { now: Date.now(), hard: hardMode });
   }
+  closeInfoPanels();
   leaderboardHighlight = -1;
   giveUpArmed = false;
   els.dailyBtn.classList.toggle('mode-active', mode === 'daily');
@@ -445,9 +500,11 @@ function playGuess(word) {
     game.newAtlasEntry = charted.isNew;
     game.atlasCount = charted.count;
     leaderboardHighlight = recordWin(game);
+    recordRoundEnd();
     showMessage(els.message, feedbackLine(game, guess), 'good');
   } else {
     guessBlip(guess.closeness);
+    if (game.status === 'lost') recordRoundEnd();
     showMessage(els.message, game.status === 'lost'
       ? `Out of guesses. The word was ${game.target.word}.`
       : feedbackLine(game, guess), guess.closeness >= 65 ? 'good' : 'info');
@@ -571,6 +628,7 @@ els.giveUp.addEventListener('click', () => {
   giveUpArmed = false;
   els.giveUp.textContent = 'Give up';
   giveUp(game, Date.now());
+  recordRoundEnd();
   saveDaily();
   showMessage(els.message, `The word was ${game.target.word}. The atlas keeps its secrets another day.`, 'info');
   refresh();
@@ -586,6 +644,71 @@ els.newGame.addEventListener('click', () => {
 els.dailyBtn.addEventListener('click', () => startRound('daily'));
 els.freeBtn.addEventListener('click', () => startRound('free'));
 els.blitzBtn.addEventListener('click', () => startRound('blitz'));
+
+// Hard mode: applies at once before the first ring, else from the next round
+// (a round already surveyed with dots visible cannot claim the bonus).
+els.hardToggle.checked = hardMode;
+els.hardToggle.addEventListener('change', () => {
+  const wanted = els.hardToggle.checked;
+  if (game && game.status === 'playing' && game.guesses.length > 0 && wanted !== game.hard) {
+    els.hardToggle.checked = game.hard;
+    showMessage(els.message, 'Hard mode applies from the next round — this one keeps its dots.', 'info');
+    return;
+  }
+  hardMode = wanted;
+  try { localStorage.setItem(HARD_KEY, wanted ? '1' : '0'); } catch { /* private mode */ }
+  if (game && game.status === 'playing') {
+    game.hard = wanted;
+    saveDaily();
+    refresh();
+  }
+  showMessage(els.message, wanted
+    ? 'Hard mode on: candidate dots and chips stay hidden. Win by rings alone for +100.'
+    : 'Hard mode off: candidate dots are back.', 'info');
+});
+
+els.statsBtn.addEventListener('click', () => {
+  const opening = els.statsPanel.hidden;
+  closeInfoPanels();
+  if (!opening) return;
+  renderStats(els.statsPanel, {
+    stats: loadStats(),
+    found: loadFound(),
+    streak: currentStreak(),
+    blitzBest: loadBlitzBest(),
+  });
+  els.statsPanel.hidden = false;
+  els.statsPanel.querySelector('#stats-close')?.addEventListener('click', closeInfoPanels);
+});
+
+els.archiveBtn.addEventListener('click', () => {
+  const opening = els.archivePanel.hidden;
+  closeInfoPanels();
+  if (!opening) return;
+  renderArchive(els.archivePanel, archiveEntries(), loadFound());
+  els.archivePanel.hidden = false;
+  els.archivePanel.querySelector('#archive-close')?.addEventListener('click', closeInfoPanels);
+  els.archivePanel.querySelectorAll('.archive-play').forEach((button) => {
+    button.addEventListener('click', () => startArchive(button.dataset.date));
+  });
+});
+
+/** Replay a past daily word as a fresh free round. */
+function startArchive(dateText) {
+  blitz = null;
+  game = createGame(dailyTarget(dateText), 'free', { now: Date.now(), hard: hardMode });
+  closeInfoPanels();
+  leaderboardHighlight = -1;
+  giveUpArmed = false;
+  els.dailyBtn.classList.remove('mode-active');
+  els.freeBtn.classList.add('mode-active');
+  els.blitzBtn.classList.remove('mode-active');
+  els.input.value = '';
+  clearSuggestions();
+  showMessage(els.message, `Archive daily ${dateText} — that day's word hides again. Twelve guesses.`, 'info');
+  refresh();
+  els.input.focus();
+}
 
 // Boot: a screenshot scene when ?shot= asks for one, else today's daily word.
 const shotName = new URLSearchParams(location.search).get('shot');

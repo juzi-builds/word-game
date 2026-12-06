@@ -63,6 +63,7 @@
       <div class="action-row">
         <button type="button" id="give-up" class="ghost-btn danger">Give up</button>
         <button type="button" id="new-game" class="ghost-btn">New game</button>
+        <label class="hard-toggle" title="Hard mode hides candidate dots and chips — win by rings alone for +100"><input type="checkbox" id="hard-toggle"> Hard: no dots (+100)</label>
       </div>
     </section>
 
@@ -85,11 +86,17 @@
       <span class="legend-note">Ring colour = closeness · the word lies inside every band</span>
     </div>
     <div id="end-panel" class="end-panel" hidden></div>
+    <div id="stats-panel" class="end-panel info-panel" hidden></div>
+    <div id="archive-panel" class="end-panel info-panel" hidden></div>
   </section>
 </main>
 
 <footer class="footer">
   <p>Lexis Atlas — every word on this map sits beside its kin in meaning. Triangulate wisely: wide anchors first, then close in. Daily word resets at midnight UTC.</p>
+  <div class="footer-btns">
+    <button type="button" id="stats-btn" class="ghost-btn footer-btn">📊 Stats</button>
+    <button type="button" id="archive-btn" class="ghost-btn footer-btn">🗓 Past dailies</button>
+  </div>
 </footer>
 
 <script type="module" src="./src/main.js"></script>

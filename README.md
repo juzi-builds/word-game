@@ -23,7 +23,11 @@ as many words as you can (faster finds score more, partial credit for the
 word in progress when time runs out, best blitz remembered). A browsable
 word atlas for planning anchors,
 clickable candidate dots on the map, warmth feedback on every guess, a
-round clock, and costly hints that truly narrow the field.
+round clock, and costly hints that truly narrow the field. **Hard mode**
+hides the candidate dots and chips — win by rings alone for +100. A
+**stats panel** tracks lifetime rounds, win rate, quest stars and
+per-region atlas mastery, and **past dailies** lets you replay the last
+seven daily words.
 
 ## Design notes
 
@@ -42,12 +46,15 @@ round clock, and costly hints that truly narrow the field.
   minimax band splits) finds all 256 targets within the 12-guess budget —
   average 4.96 guesses, worst case 11 — so every round is winnable with
   good surveying and tense without it.
-- **Retention loops:** a daily word with a streak and one persistent
-  attempt, best-rounds leaderboard, an atlas collection (★ n/256) that
-  charts every word you have ever found, and Blitz — a 3-minute sprint
-  mode (100 + 5 per unused guess per find, half-closeness partial credit
-  at the buzzer, best blitz saved) for players who want the same rings
-  at speed.
+- **Retention loops:** a daily word with a streak, a rotating daily
+  quest and one persistent attempt, best-rounds leaderboard, an atlas
+  collection (★ n/256) that charts every word you have ever found,
+  lifetime stats with per-region mastery, a past-dailies archive to
+  replay the last seven words, and Blitz — a 3-minute sprint mode
+  (100 + 5 per unused guess per find, half-closeness partial credit at
+  the buzzer, best blitz saved) for players who want the same rings at
+  speed. Hard mode hides the candidate dots for players who want the
+  pure triangulation problem (+100 when they win it).
 - **Readable feedback:** closeness is continuous (0–100% from true
   distance) and always shown as text with a warmth word, never colour
   alone; the candidate count and clickable dots show the bands converging.

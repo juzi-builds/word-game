@@ -12,6 +12,7 @@ export const HINT_ZONE_COST = 150;
 export const HINT_LETTER_COST = 200;
 export const HINT_COMPASS_COST = 100;
 export const TRIANGULATION_BONUS = 100;
+export const HARD_BONUS = 100;
 /** One ring-mark: distances are reported in bands this wide, in map units. */
 export const RING_BAND = 10;
 /** The farthest two charted words sit apart on this atlas (lion to suitcase). */
@@ -54,6 +55,7 @@ export function createGame(target, mode, options = {}) {
   return {
     target,
     mode,
+    hard: Boolean(options.hard), // hard mode: candidate dots and chips stay hidden
     guesses: [], // { word, x, y, zone, distance, closeness, correct }
     hintsUsed: { zone: false, letter: false, compass: null },
     status: 'playing', // 'playing' | 'won' | 'lost' | 'given-up'
@@ -227,9 +229,10 @@ export function scoreBreakdownFor(game) {
     triangulation: triangulationBonus(game),
     trail: game.trail.banked,
     time: timeBonusFor(game.elapsedMs),
+    hard: game.hard ? HARD_BONUS : 0,
   };
   const rawTotal = breakdown.base - breakdown.guessPenalty - breakdown.hintCost
-    + breakdown.triangulation + breakdown.trail + breakdown.time;
+    + breakdown.triangulation + breakdown.trail + breakdown.time + breakdown.hard;
   breakdown.total = Math.max(100, rawTotal);
   breakdown.floor = breakdown.total - rawTotal; // > 0 only when the 100-point floor lifts the score
   return breakdown;

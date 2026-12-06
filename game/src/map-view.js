@@ -143,7 +143,7 @@ function drawGuessRing(svg, guess, isLatest) {
  * still does the triangulating, the map just stops hiding the survivors.
  */
 function drawCandidateDots(svg, game) {
-  if (game.status !== 'playing' || game.guesses.length === 0) return;
+  if (game.status !== 'playing' || game.guesses.length === 0 || game.hard) return;
   const candidates = remainingCandidates(game);
   if (candidates.length > 14) return;
   for (const candidate of candidates) {
