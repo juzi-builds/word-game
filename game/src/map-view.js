@@ -146,17 +146,30 @@ function drawCandidateDots(svg, game) {
   if (game.status !== 'playing' || game.guesses.length === 0 || game.hard) return;
   const candidates = remainingCandidates(game);
   if (candidates.length > 14) return;
-  for (const candidate of candidates) {
+  const drawn = [];
+  candidates.forEach((candidate, index) => {
+    // Words can sit a unit apart; nudge overlapping dots apart on screen so
+    // each stays clickable (display only — the guess still names the word).
+    let { x, y } = candidate;
+    if (drawn.some((p) => Math.hypot(p.x - x, p.y - y) < 2.2)) {
+      const angle = index * 2.4;
+      x += Math.cos(angle) * 1.7;
+      y += Math.sin(angle) * 1.7;
+    }
+    drawn.push({ x, y });
     const dot = el('circle', {
-      cx: candidate.x,
-      cy: candidate.y,
+      cx: x,
+      cy: y,
       r: 0.9,
       class: 'candidate-dot',
       'data-word': candidate.word,
+      tabindex: '0',
+      role: 'button',
+      'aria-label': `Guess ${candidate.word}`,
     });
     dot.appendChild(el('title', {}, candidate.word));
     svg.appendChild(dot);
-  }
+  });
 }
 
 /** The gold star that marks the hidden word once the round reveals it. */
@@ -219,5 +232,5 @@ export function renderAtlas(svg, game) {
   drawTargetStar(svg, game);
   drawCompass(svg);
   const zone = zoneById(game.target.zone);
-  svg.setAttribute('aria-label', `Atlas of meaning. ${game.guesses.length} guesses made. The hidden word is somewhere ${game.status === 'playing' ? 'on the rings' : `in ${zone.name}`}.`);
+  svg.setAttribute('aria-label', `Atlas of meaning. ${game.guesses.length} ${game.guesses.length === 1 ? 'guess' : 'guesses'} made. The hidden word is somewhere ${game.status === 'playing' ? 'on the rings' : `in ${zone.name}`}.`);
 }

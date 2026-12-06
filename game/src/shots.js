@@ -16,8 +16,8 @@ function stagedRound(targetWord, guesses, elapsedMs, mode = 'free') {
  * The four scenes tell one round's story — the hidden word is whale:
  * - how: the daily round — one ring on the map, the next guess being typed,
  *   today's quest pinned above the guess box.
- * - play: a blitz mid-sprint — two words charted, the third cornered to two
- *   names with the clock running.
+ * - play: a blitz mid-sprint — two words charted, the third cornered to a
+ *   few names with the clock running.
  * - cover: four bands cross by the water and corner the word to two names;
  *   wide anchors earn the triangulation bonus, the trail climbs live to ×3.
  * - win: the word found in 1:36 after a compass bearing, star on the map,

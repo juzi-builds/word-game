@@ -32,9 +32,13 @@ export function renderHistory(listEl, game) {
 /** Twelve pips for the twelve guesses, spent ones dimmed. */
 export function renderGuessPips(pipsEl, game) {
   pipsEl.replaceChildren();
+  const left = MAX_GUESSES - game.guesses.length;
+  pipsEl.setAttribute('role', 'img');
+  pipsEl.setAttribute('aria-label', `${left} ${left === 1 ? 'guess' : 'guesses'} left`);
   for (let i = 0; i < MAX_GUESSES; i += 1) {
     const pip = document.createElement('span');
     pip.className = i < game.guesses.length ? 'pip spent' : 'pip';
+    pip.setAttribute('aria-hidden', 'true');
     pipsEl.appendChild(pip);
   }
 }
@@ -192,7 +196,6 @@ export function renderBlitzEnd(panelEl, blitz, best, atlasCount) {
   panelEl.hidden = false;
 }
 
-/** The shareable blitz result text. */
 /**
  * The surveyor's lifetime stats: rounds, accuracy, streaks, quest stars,
  * blitz best, and how much of each region of the atlas has been charted.
@@ -239,6 +242,7 @@ export function renderArchive(panelEl, entries, found) {
     <div class="end-buttons"><button type="button" id="archive-close" class="primary-btn">Back to the atlas</button></div>`;
 }
 
+/** The shareable blitz result text. */
 export function blitzShareText(blitz, atlasCount) {
   const words = blitz.found.map((f) => f.word).join(' → ');
   return `Lexis Atlas Blitz — ${blitz.found.length} ${blitz.found.length === 1 ? 'word' : 'words'} in 3:00 · score ${blitz.score}\n${words || 'no words charted'}\natlas ${atlasCount}/${WORDS.length}`;
@@ -291,8 +295,17 @@ export function renderSuggestions(listEl, matches, activeIndex) {
     const item = document.createElement('li');
     item.className = index === activeIndex ? 'suggestion active' : 'suggestion';
     item.dataset.word = match.word;
+    item.id = `suggestion-${index}`;
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', index === activeIndex ? 'true' : 'false');
     item.innerHTML = `<span>${match.word}</span><span class="suggestion-zone">${zoneById(match.zone).name}</span>`;
     listEl.appendChild(item);
   });
   listEl.hidden = matches.length === 0;
+  const input = document.getElementById('guess-input');
+  if (input) {
+    input.setAttribute('aria-expanded', matches.length > 0 ? 'true' : 'false');
+    if (matches.length > 0) input.setAttribute('aria-activedescendant', `suggestion-${activeIndex}`);
+    else input.removeAttribute('aria-activedescendant');
+  }
 }

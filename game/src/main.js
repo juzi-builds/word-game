@@ -86,7 +86,9 @@ function loadLeaderboard() {
   if (leaderboardOverride) return leaderboardOverride;
   try {
     const parsed = JSON.parse(localStorage.getItem(LEADERBOARD_KEY));
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((entry) => entry && typeof entry.word === 'string'
+      && Number.isFinite(entry.score) && Number.isFinite(entry.guesses));
   } catch {
     return [];
   }
@@ -105,7 +107,9 @@ function recordWin(game) {
   board.push(entry);
   board.sort((a, b) => b.score - a.score);
   const trimmed = board.slice(0, 5);
-  try { localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(trimmed)); } catch { /* private mode */ }
+  if (!shotName) {
+    try { localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(trimmed)); } catch { /* private mode */ }
+  }
   return trimmed.indexOf(entry);
 }
 
@@ -126,7 +130,10 @@ function recordFound(word) {
   const isNew = !found.has(word);
   if (isNew) {
     found.add(word);
-    try { localStorage.setItem(FOUND_KEY, JSON.stringify([...found])); } catch { /* private mode */ }
+    // Screenshot stagings play with a fixture collection: never write it over the real one.
+    if (!shotName) {
+      try { localStorage.setItem(FOUND_KEY, JSON.stringify([...found])); } catch { /* private mode */ }
+    }
   }
   return { isNew, count: found.size };
 }
@@ -142,9 +149,16 @@ let hardMode = (() => {
 
 /** Lifetime surveyor stats, kept between visits. */
 function loadStats() {
+  const clean = (value) => (Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
   try {
-    const parsed = JSON.parse(localStorage.getItem(STATS_KEY));
-    return { played: 0, won: 0, guessesTotal: 0, bestScore: 0, questsDone: 0, ...(parsed || {}) };
+    const parsed = JSON.parse(localStorage.getItem(STATS_KEY)) || {};
+    return {
+      played: clean(parsed.played),
+      won: Math.min(clean(parsed.won), clean(parsed.played)),
+      guessesTotal: clean(parsed.guessesTotal),
+      bestScore: clean(parsed.bestScore),
+      questsDone: clean(parsed.questsDone),
+    };
   } catch {
     return { played: 0, won: 0, guessesTotal: 0, bestScore: 0, questsDone: 0 };
   }
@@ -184,17 +198,22 @@ function closeInfoPanels() {
 /** The daily streak, kept between visits: { lastWonDate, count }. */
 function loadStreak() {
   try {
-    return JSON.parse(localStorage.getItem(STREAK_KEY)) || { lastWonDate: null, count: 0 };
+    const parsed = JSON.parse(localStorage.getItem(STREAK_KEY));
+    if (!parsed || typeof parsed !== 'object') return { lastWonDate: null, count: 0 };
+    return {
+      lastWonDate: typeof parsed.lastWonDate === 'string' ? parsed.lastWonDate : null,
+      count: Number.isFinite(parsed.count) && parsed.count > 0 ? Math.floor(parsed.count) : 0,
+    };
   } catch {
     return { lastWonDate: null, count: 0 };
   }
 }
 
-function recordDailyWin() {
+function recordDailyWin(dateText) {
   const streak = loadStreak();
-  const today = todayText();
+  const today = dateText || todayText();
   if (streak.lastWonDate === today) return streak.count;
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
   streak.count = streak.lastWonDate === yesterday ? streak.count + 1 : 1;
   streak.lastWonDate = today;
   try { localStorage.setItem(STREAK_KEY, JSON.stringify(streak)); } catch { /* private mode */ }
@@ -220,7 +239,7 @@ function saveDaily() {
   // and farm the speed bonus; time away from the page simply does not count.
   const elapsedMs = game.elapsedMs ?? (game.startedAt != null ? Date.now() - game.startedAt : 0);
   const record = {
-    date: todayText(),
+    date: game.dateText || todayText(),
     guesses: game.guesses.map((g) => g.word),
     hintsUsed: game.hintsUsed,
     status: game.status,
@@ -233,7 +252,26 @@ function saveDaily() {
 function loadDaily() {
   try {
     const record = JSON.parse(localStorage.getItem(DAILY_KEY));
-    return record && record.date === todayText() ? record : null;
+    if (!record || record.date !== todayText()) return null;
+    // A damaged record must never brick the daily: keep only well-formed parts.
+    const guesses = Array.isArray(record.guesses)
+      ? record.guesses.filter((w) => typeof w === 'string' && WORD_BY_NAME.has(w))
+      : [];
+    const rawHints = record.hintsUsed && typeof record.hintsUsed === 'object' ? record.hintsUsed : {};
+    const rawCompass = rawHints.compass;
+    const compass = rawCompass && WORD_BY_NAME.has(rawCompass.anchor)
+      && [-1, 0, 1].includes(rawCompass.dxSign) && [-1, 0, 1].includes(rawCompass.dySign)
+      ? { anchor: rawCompass.anchor, dxSign: rawCompass.dxSign, dySign: rawCompass.dySign }
+      : null;
+    const elapsed = Number(record.elapsedMs);
+    return {
+      date: record.date,
+      guesses,
+      hintsUsed: { zone: Boolean(rawHints.zone), letter: Boolean(rawHints.letter), compass },
+      status: ['playing', 'won', 'lost', 'given-up'].includes(record.status) ? record.status : 'playing',
+      elapsedMs: Number.isFinite(elapsed) && elapsed > 0 ? elapsed : 0,
+      hard: Boolean(record.hard),
+    };
   } catch {
     return null;
   }
@@ -241,27 +279,38 @@ function loadDaily() {
 
 /** Rebuild today's daily round from its saved record, or start it fresh. */
 function restoreDaily() {
-  const target = dailyTarget(todayText());
+  const dateText = todayText();
+  const target = dailyTarget(dateText);
   const record = loadDaily();
   // Resume the banked clock where it left off, never back at zero.
   const resumedStart = Date.now() - (record?.elapsedMs ?? 0);
   // A record from before hard mode existed keeps its original terms.
   const restored = createGame(target, 'daily', { now: resumedStart, hard: record ? Boolean(record.hard) : hardMode });
+  // Pin the round to its date: a round straddling UTC midnight still saves,
+  // streaks and quests against the day it started.
+  restored.dateText = dateText;
   if (record) {
-    restored.hintsUsed = { ...record.hintsUsed };
-    for (const word of record.guesses) submitGuess(restored, word);
-    if (record.status === 'given-up' && restored.status === 'playing') giveUp(restored);
-    if (restored.status !== 'playing') restored.elapsedMs = record.elapsedMs;
-    if (restored.status === 'won') {
-      // The replay scored the win before the banked clock was applied;
-      // recompute so the restored end screen keeps its speed bonus.
-      restored.scoreBreakdown = scoreBreakdownFor(restored);
-      restored.score = scoreForWin(restored);
-      restored.atlasCount = loadFound().size;
-      restored.streakCount = currentStreak();
-      const quest = dailyQuest(todayText());
-      restored.questText = quest.text;
-      restored.questDone = questDone(restored, quest);
+    try {
+      restored.hintsUsed = { ...record.hintsUsed };
+      for (const word of record.guesses) submitGuess(restored, word);
+      if (record.status === 'given-up' && restored.status === 'playing') giveUp(restored);
+      if (restored.status !== 'playing') restored.elapsedMs = record.elapsedMs;
+      if (restored.status === 'won') {
+        // The replay scored the win before the banked clock was applied;
+        // recompute so the restored end screen keeps its speed bonus.
+        restored.scoreBreakdown = scoreBreakdownFor(restored);
+        restored.score = scoreForWin(restored);
+        restored.atlasCount = loadFound().size;
+        restored.streakCount = currentStreak();
+        const quest = dailyQuest(dateText);
+        restored.questText = quest.text;
+        restored.questDone = questDone(restored, quest);
+      }
+    } catch {
+      // A record that cannot be replayed starts the day fresh instead of bricking it.
+      const fresh = createGame(target, 'daily', { now: Date.now(), hard: hardMode });
+      fresh.dateText = dateText;
+      return fresh;
     }
   }
   return restored;
@@ -273,7 +322,9 @@ window.addEventListener('beforeunload', () => { if (game) saveDaily(); });
 function loadBlitzBest() {
   try {
     const best = JSON.parse(localStorage.getItem(BLITZ_KEY) || 'null');
-    return best && typeof best.score === 'number' ? best : null;
+    return best && Number.isFinite(best.score) && best.score >= 0
+      ? { score: Math.floor(best.score), words: Number.isFinite(best.words) ? Math.floor(best.words) : 0 }
+      : null;
   } catch {
     return null;
   }
@@ -295,6 +346,7 @@ function endBlitz() {
   blitz.partial = best ? Math.round(best.closeness / 2) : 0;
   blitz.partialWord = game.target.word;
   blitz.score += blitz.partial;
+  closeInfoPanels(); // the sprint's end screen outranks any open panel
   const stored = loadBlitzBest();
   blitz.newBest = !stored || blitz.score > stored.score;
   if (blitz.newBest && !shotName) {
@@ -325,7 +377,7 @@ function refresh() {
   els.blitzStatus.hidden = !inBlitz;
   els.questLine.hidden = game.mode !== 'daily';
   if (game.mode === 'daily') {
-    const quest = dailyQuest(todayText());
+    const quest = dailyQuest(game.dateText || todayText());
     els.questLine.dataset.quest = quest.id;
     els.questLine.innerHTML = game.status === 'won'
       ? (questDone(game, quest) ? `<strong>★ Quest complete</strong> — ${quest.text}!` : `Quest missed — today asked: ${quest.text}.`)
@@ -388,9 +440,17 @@ function updateTimer() {
 
 setInterval(updateTimer, 500);
 
+let endFocusGame = null;
 function wireEndButtons() {
   const again = document.getElementById('play-again');
   const copy = document.getElementById('copy-result');
+  // Land keyboard focus on Play again when a round ends (once per round).
+  // Deferred a frame: focusing synchronously would let the very Enter that
+  // submitted the winning guess activate the button and restart the round.
+  if (again && endFocusGame !== game) {
+    endFocusGame = game;
+    requestAnimationFrame(() => again.focus());
+  }
   // A finished daily stays finished: Play again deals a free round instead.
   if (again) again.addEventListener('click', () => startRound(blitz && blitz.over ? 'blitz' : game.mode === 'daily' ? 'free' : game.mode));
   if (copy) copy.addEventListener('click', async () => {
@@ -402,6 +462,15 @@ function wireEndButtons() {
       showMessage(els.message, text, 'info');
     }
   });
+}
+
+/** Mark the active mode button, visually and for assistive tech. */
+function setModeButtons(mode) {
+  for (const [button, name] of [[els.dailyBtn, 'daily'], [els.freeBtn, 'free'], [els.blitzBtn, 'blitz']]) {
+    const active = name === mode;
+    button.classList.toggle('mode-active', active);
+    button.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
 }
 
 /** Start a round in the given mode ('daily' restores today's attempt). */
@@ -430,9 +499,7 @@ function startRound(mode) {
   closeInfoPanels();
   leaderboardHighlight = -1;
   giveUpArmed = false;
-  els.dailyBtn.classList.toggle('mode-active', mode === 'daily');
-  els.freeBtn.classList.toggle('mode-active', mode === 'free');
-  els.blitzBtn.classList.toggle('mode-active', mode === 'blitz');
+  setModeButtons(mode);
   els.input.value = '';
   clearSuggestions();
   if (mode === 'blitz') {
@@ -492,8 +559,8 @@ function playGuess(word) {
   if (guess.correct) {
     winChime();
     if (game.mode === 'daily') {
-      game.streakCount = recordDailyWin();
-      const quest = dailyQuest(todayText());
+      game.streakCount = recordDailyWin(game.dateText);
+      const quest = dailyQuest(game.dateText || todayText());
       game.questText = quest.text;
       game.questDone = questDone(game, quest);
     }
@@ -542,6 +609,7 @@ els.input.addEventListener('keydown', (event) => {
     suggestionArmed = true;
     renderSuggestions(els.suggestions, currentMatches, activeSuggestion);
   } else if (event.key === 'Enter') {
+    event.preventDefault(); // the guess is ours; never let Enter fall through to a focused button
     const typed = els.input.value.trim().toLowerCase();
     if (WORD_BY_NAME.has(typed)) {
       playGuess(typed);
@@ -561,20 +629,38 @@ els.input.addEventListener('keydown', (event) => {
   }
 });
 
+// A click-guess re-renders the chips/dots under the cursor; swallow the
+// second half of an accidental double-click so it cannot guess twice.
+let lastClickGuessAt = 0;
+function clickGuess(word) {
+  const now = Date.now();
+  if (now - lastClickGuessAt < 250) return;
+  lastClickGuessAt = now;
+  playGuess(word);
+}
+
 els.suggestions.addEventListener('click', (event) => {
   const item = event.target.closest('[data-word]');
-  if (item) playGuess(item.dataset.word);
+  if (item) clickGuess(item.dataset.word);
 });
 
 els.candidates.addEventListener('click', (event) => {
   const chip = event.target.closest('[data-word]');
-  if (chip) playGuess(chip.dataset.word);
+  if (chip) clickGuess(chip.dataset.word);
 });
 
 // Candidate dots on the map are guesses waiting to happen.
 els.svg.addEventListener('click', (event) => {
   const dot = event.target.closest('[data-word]');
-  if (dot) playGuess(dot.dataset.word);
+  if (dot) clickGuess(dot.dataset.word);
+});
+els.svg.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  const dot = event.target.closest?.('[data-word]');
+  if (dot) {
+    event.preventDefault();
+    clickGuess(dot.dataset.word);
+  }
 });
 
 els.browseToggle.addEventListener('click', () => {
@@ -624,7 +710,10 @@ els.giveUp.addEventListener('click', () => {
   if (!giveUpArmed) {
     giveUpArmed = true;
     els.giveUp.textContent = 'Sure? Click again';
-    setTimeout(() => { giveUpArmed = false; els.giveUp.textContent = 'Give up'; }, 3000);
+    setTimeout(() => {
+      giveUpArmed = false;
+      els.giveUp.textContent = blitz && game.mode === 'blitz' && !blitz.over ? 'Skip word' : 'Give up';
+    }, 3000);
     return;
   }
   giveUpArmed = false;
@@ -704,9 +793,7 @@ function startArchive(dateText) {
   closeInfoPanels();
   leaderboardHighlight = -1;
   giveUpArmed = false;
-  els.dailyBtn.classList.remove('mode-active');
-  els.freeBtn.classList.add('mode-active');
-  els.blitzBtn.classList.remove('mode-active');
+  setModeButtons('free');
   els.input.value = '';
   clearSuggestions();
   showMessage(els.message, `Archive daily ${dateText} — that day's word hides again. Twelve guesses.`, 'info');
@@ -734,9 +821,7 @@ if (shotName) {
     ];
     leaderboardHighlight = 0;
   }
-  els.dailyBtn.classList.toggle('mode-active', shotName === 'how');
-  els.freeBtn.classList.toggle('mode-active', shotName === 'cover' || shotName === 'win');
-  els.blitzBtn.classList.toggle('mode-active', shotName === 'play');
+  setModeButtons(shotName === 'how' ? 'daily' : shotName === 'play' ? 'blitz' : 'free');
   if (shotName === 'how') {
     // Mid-typing frame: next guess ready, feedback readable, ring on the map.
     els.input.value = 'cake';

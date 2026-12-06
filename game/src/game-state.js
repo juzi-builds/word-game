@@ -50,7 +50,7 @@ export function ringRadiusOf(distance) {
   return bandIndexOf(distance) * RING_BAND + RING_BAND / 2;
 }
 
-/** Start a round hiding `target` (a word record). Mode is 'daily' or 'free'. */
+/** Start a round hiding `target` (a word record). Mode is 'daily', 'free' or 'blitz'. */
 export function createGame(target, mode, options = {}) {
   return {
     target,
@@ -61,7 +61,6 @@ export function createGame(target, mode, options = {}) {
     status: 'playing', // 'playing' | 'won' | 'lost' | 'given-up'
     score: 0,
     scoreBreakdown: null,
-    bonusAwarded: false,
     startedAt: options.now ?? null,
     elapsedMs: options.elapsedMs ?? null,
     trail: { current: 0, banked: 0 },
