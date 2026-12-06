@@ -516,8 +516,9 @@ kbd {
   .end-panel { bottom: 12px; width: 94%; max-width: calc(100vw - 12px); padding: 14px; }
   .end-columns { flex-direction: column; align-items: stretch; }
   .leaderboard, .breakdown { min-width: 0; }
-  .leaderboard-row { grid-template-columns: 18px 70px minmax(0, 1fr) 42px; }
+  .leaderboard-row { grid-template-columns: 18px 78px minmax(0, 1fr) 42px; }
   .leaderboard-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .leaderboard-row > .leaderboard-meta:only-child { grid-column: 1 / -1; white-space: normal; }
   .topbar { padding: 8px 14px 4px; }
   .layout, .footer { padding-left: 14px; padding-right: 14px; }
 }
