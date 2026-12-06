@@ -605,7 +605,10 @@ els.input.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault();
     if (currentMatches.length === 0) return;
-    activeSuggestion = (activeSuggestion + (event.key === 'ArrowDown' ? 1 : -1) + currentMatches.length) % currentMatches.length;
+    // First arrow press arms an end of the list; later presses move.
+    activeSuggestion = !suggestionArmed
+      ? (event.key === 'ArrowDown' ? 0 : currentMatches.length - 1)
+      : (activeSuggestion + (event.key === 'ArrowDown' ? 1 : -1) + currentMatches.length) % currentMatches.length;
     suggestionArmed = true;
     renderSuggestions(els.suggestions, currentMatches, activeSuggestion, true);
   } else if (event.key === 'Enter') {
