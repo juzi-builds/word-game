@@ -152,7 +152,7 @@ function loadStats() {
 
 /** Fold a finished daily/free round into the lifetime stats, once. */
 function recordRoundEnd() {
-  if (game.statsRecorded || game.mode === 'blitz' || shotName) return;
+  if (game.statsRecorded || game.mode === 'blitz' || game.archive || shotName) return;
   game.statsRecorded = true;
   const stats = loadStats();
   stats.played += 1;
@@ -245,7 +245,8 @@ function restoreDaily() {
   const record = loadDaily();
   // Resume the banked clock where it left off, never back at zero.
   const resumedStart = Date.now() - (record?.elapsedMs ?? 0);
-  const restored = createGame(target, 'daily', { now: resumedStart, hard: record?.hard ?? hardMode });
+  // A record from before hard mode existed keeps its original terms.
+  const restored = createGame(target, 'daily', { now: resumedStart, hard: record ? Boolean(record.hard) : hardMode });
   if (record) {
     restored.hintsUsed = { ...record.hintsUsed };
     for (const word of record.guesses) submitGuess(restored, word);
@@ -499,12 +500,13 @@ function playGuess(word) {
     const charted = recordFound(game.target.word);
     game.newAtlasEntry = charted.isNew;
     game.atlasCount = charted.count;
-    leaderboardHighlight = recordWin(game);
+    leaderboardHighlight = game.archive ? -1 : recordWin(game);
     recordRoundEnd();
+    closeInfoPanels();
     showMessage(els.message, feedbackLine(game, guess), 'good');
   } else {
     guessBlip(guess.closeness);
-    if (game.status === 'lost') recordRoundEnd();
+    if (game.status === 'lost') { recordRoundEnd(); closeInfoPanels(); }
     showMessage(els.message, game.status === 'lost'
       ? `Out of guesses. The word was ${game.target.word}.`
       : feedbackLine(game, guess), guess.closeness >= 65 ? 'good' : 'info');
@@ -629,6 +631,7 @@ els.giveUp.addEventListener('click', () => {
   els.giveUp.textContent = 'Give up';
   giveUp(game, Date.now());
   recordRoundEnd();
+  closeInfoPanels();
   saveDaily();
   showMessage(els.message, `The word was ${game.target.word}. The atlas keeps its secrets another day.`, 'info');
   refresh();
@@ -697,6 +700,7 @@ els.archiveBtn.addEventListener('click', () => {
 function startArchive(dateText) {
   blitz = null;
   game = createGame(dailyTarget(dateText), 'free', { now: Date.now(), hard: hardMode });
+  game.archive = true; // a replay with the answer on show: charts the atlas, never the records
   closeInfoPanels();
   leaderboardHighlight = -1;
   giveUpArmed = false;

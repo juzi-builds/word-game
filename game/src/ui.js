@@ -234,7 +234,7 @@ export function renderArchive(panelEl, entries, found) {
     </div>`).join('');
   panelEl.innerHTML = `
     <h3>🗓 Past dailies</h3>
-    <p class="end-atlas">The last seven daily words — replay any of them as a fresh round. ★ marks words already in your atlas.</p>
+    <p class="end-atlas">The last seven daily words — replay any of them as a fresh round. ★ marks words already in your atlas. Replays chart the atlas but never touch stats or best rounds.</p>
     ${rows}
     <div class="end-buttons"><button type="button" id="archive-close" class="primary-btn">Back to the atlas</button></div>`;
 }
