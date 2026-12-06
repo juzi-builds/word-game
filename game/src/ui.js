@@ -159,6 +159,36 @@ export function renderEndScreen(panelEl, game, leaderboard = [], highlightIndex 
   panelEl.hidden = false;
 }
 
+/** The blitz end panel: the sprint's haul, the score, and your best blitz. */
+export function renderBlitzEnd(panelEl, blitz, best, atlasCount) {
+  const rows = blitz.found.map((f, i) => `
+      <div class="leaderboard-row">
+        <span class="leaderboard-rank">${i + 1}</span>
+        <span class="leaderboard-word">${f.word}</span>
+        <span class="leaderboard-meta">${f.guesses} ${f.guesses === 1 ? 'guess' : 'guesses'}</span>
+        <span class="leaderboard-score">+${f.points}</span>
+      </div>`).join('');
+  panelEl.innerHTML = `
+    <h2>⚡ Blitz over!</h2>
+    <p class="end-word">${blitz.found.length} ${blitz.found.length === 1 ? 'word' : 'words'} charted in three minutes.</p>
+    <p class="end-stats">Score <strong>${blitz.score}</strong>${blitz.partial > 0 ? ` · so close on “${blitz.partialWord}”: +${blitz.partial} partial credit` : ''}</p>
+    <p class="end-atlas">Atlas: ${atlasCount} of ${WORDS.length} charted${best ? ` · Best blitz: ${best.score} (${best.words} ${best.words === 1 ? 'word' : 'words'})${blitz.newBest ? ' — new best! 🎉' : ''}` : ''}</p>
+    <div class="end-columns">
+      <div class="leaderboard"><h3>Words found</h3>${rows || '<div class="leaderboard-row"><span class="leaderboard-meta">No words this time — the rings were unkind.</span></div>'}</div>
+    </div>
+    <div class="end-actions">
+      <button type="button" id="play-again" class="primary-btn">Blitz again</button>
+      <button type="button" id="copy-result" class="ghost-btn">Copy result</button>
+    </div>`;
+  panelEl.hidden = false;
+}
+
+/** The shareable blitz result text. */
+export function blitzShareText(blitz, atlasCount) {
+  const words = blitz.found.map((f) => f.word).join(' → ');
+  return `Lexis Atlas Blitz — ${blitz.found.length} ${blitz.found.length === 1 ? 'word' : 'words'} in 3:00 · score ${blitz.score}\n${words || 'no words charted'}\natlas ${atlasCount}/${WORDS.length}`;
+}
+
 /** The shareable result text, copied by the end screen's button. */
 export function shareText(game) {
   const rings = game.guesses.map((g) => (g.correct ? '⭐' : g.closeness >= 80 ? '🔴' : g.closeness >= 50 ? '🟠' : '🔵')).join('');

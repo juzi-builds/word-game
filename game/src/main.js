@@ -3,10 +3,10 @@
 // game-state.js; this file only connects them to the page.
 
 import { WORDS, WORD_BY_NAME, dailyTarget, targetPool } from './atlas-data.js';
-import { applyHint, createGame, feedbackLine, formatElapsed, giveUp, scoreBreakdownFor, scoreForWin, submitGuess } from './game-state.js';
+import { applyHint, bestGuess, createGame, feedbackLine, formatElapsed, giveUp, scoreBreakdownFor, scoreForWin, submitGuess } from './game-state.js';
 import { renderAtlas } from './map-view.js';
-import { renderBrowse, renderCandidates, renderEndScreen, renderGuessPips, renderHeader, renderHistory, renderSuggestions, shareText, showMessage } from './ui.js';
-import { guessBlip, refuseThud, winChime } from './sound.js';
+import { blitzShareText, renderBlitzEnd, renderBrowse, renderCandidates, renderEndScreen, renderGuessPips, renderHeader, renderHistory, renderSuggestions, shareText, showMessage } from './ui.js';
+import { guessBlip, refuseThud, tickBlip, winChime } from './sound.js';
 import { stageShot } from './shots.js';
 
 const els = {
@@ -31,6 +31,8 @@ const els = {
   newGame: document.getElementById('new-game'),
   dailyBtn: document.getElementById('mode-daily'),
   freeBtn: document.getElementById('mode-free'),
+  blitzBtn: document.getElementById('mode-blitz'),
+  blitzStatus: document.getElementById('blitz-status'),
   browseToggle: document.getElementById('browse-toggle'),
   browse: document.getElementById('browse'),
 };
@@ -39,6 +41,13 @@ const STREAK_KEY = 'lexis-atlas-streak';
 const LEADERBOARD_KEY = 'lexis-atlas-best-rounds';
 const DAILY_KEY = 'lexis-atlas-daily';
 const FOUND_KEY = 'lexis-atlas-found';
+const BLITZ_KEY = 'lexis-atlas-blitz-best';
+const BLITZ_MS = 180_000;
+// Staging aid in the ?shot= family: ?blitz-ms= shortens the sprint so
+// automated tests can exercise the time-out path.
+const blitzMsOverride = Number(new URLSearchParams(location.search).get('blitz-ms')) || null;
+let blitz = null; // { endsAt, score, found, used, over, partial, partialWord, newBest }
+let blitzTickSecond = -1;
 let game = null;
 let activeSuggestion = 0;
 let currentMatches = [];
@@ -198,6 +207,43 @@ function restoreDaily() {
 
 window.addEventListener('beforeunload', () => { if (game) saveDaily(); });
 
+/** The best blitz on this device, or null. */
+function loadBlitzBest() {
+  try {
+    const best = JSON.parse(localStorage.getItem(BLITZ_KEY) || 'null');
+    return best && typeof best.score === 'number' ? best : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Deal the next blitz word: a fresh tier-1 target, never a repeat. */
+function dealBlitzWord() {
+  const pool = targetPool(true).filter((entry) => !blitz.used.has(entry.word));
+  const target = pool[Math.floor(Math.random() * pool.length)];
+  blitz.used.add(target.word);
+  blitz.dealt = (blitz.dealt || 0) + 1;
+  return createGame(target, 'blitz', { now: Date.now() });
+}
+
+/** Time's up: bank partial credit for the word in progress and close the sprint. */
+function endBlitz() {
+  blitz.over = true;
+  const best = bestGuess(game);
+  blitz.partial = best ? Math.round(best.closeness / 2) : 0;
+  blitz.partialWord = game.target.word;
+  blitz.score += blitz.partial;
+  const stored = loadBlitzBest();
+  blitz.newBest = !stored || blitz.score > stored.score;
+  if (blitz.newBest) {
+    try {
+      localStorage.setItem(BLITZ_KEY, JSON.stringify({ score: blitz.score, words: blitz.found.length }));
+    } catch { /* private mode: the sprint still counts for this visit */ }
+  }
+  showMessage(els.message, `Time! The sprint ends at ${blitz.score} points.`, 'info');
+  refresh();
+}
+
 /** Redraw everything the round touches. */
 function refresh() {
   renderAtlas(els.svg, game);
@@ -206,12 +252,24 @@ function refresh() {
   renderCandidates(els.candidates, game);
   renderHeader(els, game, currentStreak(), loadFound().size);
   if (browseOpen) renderBrowse(els.browse, game, loadFound());
-  els.hintCompass.disabled = game.status !== 'playing' || Boolean(game.hintsUsed.compass) || game.guesses.length === 0;
-  els.hintZone.disabled = game.status !== 'playing' || game.hintsUsed.zone;
-  els.hintLetter.disabled = game.status !== 'playing' || game.hintsUsed.letter;
-  els.giveUp.disabled = game.status !== 'playing';
-  els.input.disabled = game.status !== 'playing';
-  if (game.status !== 'playing') {
+  const inBlitz = Boolean(blitz) && game.mode === 'blitz';
+  els.blitzStatus.hidden = !inBlitz;
+  if (inBlitz) {
+    els.blitzStatus.textContent = blitz.over
+      ? `⚡ Blitz over · Score ${blitz.score}`
+      : `⚡ Blitz · Word ${blitz.dealt || 1} · Score ${blitz.score} · ${blitz.found.length} found`;
+  }
+  els.hintCompass.disabled = inBlitz || game.status !== 'playing' || Boolean(game.hintsUsed.compass) || game.guesses.length === 0;
+  els.hintZone.disabled = inBlitz || game.status !== 'playing' || game.hintsUsed.zone;
+  els.hintLetter.disabled = inBlitz || game.status !== 'playing' || game.hintsUsed.letter;
+  els.giveUp.textContent = inBlitz && !blitz.over ? 'Skip word' : 'Give up';
+  els.giveUp.disabled = game.status !== 'playing' || (inBlitz && blitz.over);
+  els.input.disabled = game.status !== 'playing' || (inBlitz && blitz.over);
+  if (inBlitz && blitz.over) {
+    clearSuggestions();
+    renderBlitzEnd(els.endPanel, blitz, loadBlitzBest(), loadFound().size);
+    wireEndButtons();
+  } else if (game.status !== 'playing') {
     clearSuggestions();
     renderEndScreen(els.endPanel, game, loadLeaderboard(), leaderboardHighlight);
     wireEndButtons();
@@ -221,9 +279,25 @@ function refresh() {
   updateTimer();
 }
 
-/** The round clock beside the guess pips. */
+/** The round clock beside the guess pips (a countdown in blitz). */
 function updateTimer() {
   if (!els.timer || !game) return;
+  if (blitz && game.mode === 'blitz' && !blitz.over) {
+    const remaining = blitz.endsAt - Date.now();
+    if (remaining <= 0) {
+      endBlitz();
+      return;
+    }
+    els.timer.textContent = `⏱ ${formatElapsed(remaining)}`;
+    els.timer.classList.toggle('low', remaining < 30_000);
+    const second = Math.ceil(remaining / 1000);
+    if (second <= 5 && second !== blitzTickSecond) {
+      blitzTickSecond = second;
+      tickBlip();
+    }
+    return;
+  }
+  els.timer.classList.remove('low');
   const elapsed = game.elapsedMs ?? (game.startedAt != null ? Date.now() - game.startedAt : 0);
   els.timer.textContent = `⏱ ${formatElapsed(elapsed)}`;
 }
@@ -234,22 +308,38 @@ function wireEndButtons() {
   const again = document.getElementById('play-again');
   const copy = document.getElementById('copy-result');
   // A finished daily stays finished: Play again deals a free round instead.
-  if (again) again.addEventListener('click', () => startRound(game.mode === 'daily' ? 'free' : game.mode));
+  if (again) again.addEventListener('click', () => startRound(blitz && blitz.over ? 'blitz' : game.mode === 'daily' ? 'free' : game.mode));
   if (copy) copy.addEventListener('click', async () => {
+    const text = blitz && blitz.over ? blitzShareText(blitz, loadFound().size) : shareText(game);
     try {
-      await navigator.clipboard.writeText(shareText(game));
+      await navigator.clipboard.writeText(text);
       showMessage(els.message, 'Result copied — paste it anywhere to brag.', 'good');
     } catch {
-      showMessage(els.message, shareText(game), 'info');
+      showMessage(els.message, text, 'info');
     }
   });
 }
 
 /** Start a round in the given mode ('daily' restores today's attempt). */
 function startRound(mode) {
-  if (mode === 'daily') {
+  if (mode === 'blitz') {
+    blitz = {
+      endsAt: Date.now() + (blitzMsOverride ?? BLITZ_MS),
+      score: 0,
+      found: [],
+      used: new Set(),
+      over: false,
+      partial: 0,
+      partialWord: null,
+      newBest: false,
+    };
+    blitzTickSecond = -1;
+    game = dealBlitzWord();
+  } else if (mode === 'daily') {
+    blitz = null;
     game = restoreDaily();
   } else {
+    blitz = null;
     const pool = targetPool(false);
     game = createGame(pool[Math.floor(Math.random() * pool.length)], 'free', { now: Date.now() });
   }
@@ -257,9 +347,12 @@ function startRound(mode) {
   giveUpArmed = false;
   els.dailyBtn.classList.toggle('mode-active', mode === 'daily');
   els.freeBtn.classList.toggle('mode-active', mode === 'free');
+  els.blitzBtn.classList.toggle('mode-active', mode === 'blitz');
   els.input.value = '';
   clearSuggestions();
-  if (game.status !== 'playing') {
+  if (mode === 'blitz') {
+    showMessage(els.message, 'Blitz! Three minutes — chart as many words as you can. Faster finds score more; hints rest.', 'info');
+  } else if (game.status !== 'playing') {
     showMessage(els.message, `Today's atlas is settled — the word was ${game.target.word}. A new one hides at midnight UTC; Free Play is open.`, 'info');
   } else if (game.guesses.length > 0) {
     showMessage(els.message, `Welcome back — today's word is still hiding, ${12 - game.guesses.length} guesses left.`, 'info');
@@ -287,6 +380,28 @@ function playGuess(word) {
   els.input.value = '';
   clearSuggestions();
   giveUpArmed = false;
+  if (blitz && game.mode === 'blitz' && !blitz.over) {
+    if (guess.correct) {
+      const points = 100 + 5 * (12 - game.guesses.length);
+      blitz.score += points;
+      blitz.found.push({ word: game.target.word, guesses: game.guesses.length, points });
+      recordFound(game.target.word);
+      winChime();
+      const foundWord = game.target.word;
+      game = dealBlitzWord();
+      showMessage(els.message, `Found “${foundWord}”! +${points} — a new word is hiding…`, 'good');
+    } else if (game.status === 'lost') {
+      const lostWord = game.target.word;
+      game = dealBlitzWord();
+      showMessage(els.message, `Out of rings — that was “${lostWord}”. A new word is hiding…`, 'info');
+    } else {
+      guessBlip(guess.closeness);
+      showMessage(els.message, feedbackLine(game, guess), guess.closeness >= 65 ? 'good' : 'info');
+    }
+    refresh();
+    els.input.focus();
+    return;
+  }
   saveDaily();
   if (guess.correct) {
     winChime();
@@ -403,6 +518,15 @@ els.hintLetter.addEventListener('click', () => {
 });
 
 els.giveUp.addEventListener('click', () => {
+  if (blitz && game.mode === 'blitz' && !blitz.over) {
+    // In a sprint, giving up just skips to the next word.
+    const skipped = game.target.word;
+    game = dealBlitzWord();
+    showMessage(els.message, `Skipped — that was “${skipped}”. A new word is hiding…`, 'info');
+    refresh();
+    els.input.focus();
+    return;
+  }
   if (!giveUpArmed) {
     giveUpArmed = true;
     els.giveUp.textContent = 'Sure? Click again';
@@ -426,6 +550,7 @@ els.newGame.addEventListener('click', () => {
 });
 els.dailyBtn.addEventListener('click', () => startRound('daily'));
 els.freeBtn.addEventListener('click', () => startRound('free'));
+els.blitzBtn.addEventListener('click', () => startRound('blitz'));
 
 // Boot: a screenshot scene when ?shot= asks for one, else today's daily word.
 const shotName = new URLSearchParams(location.search).get('shot');
@@ -448,7 +573,8 @@ if (shotName) {
     leaderboardHighlight = 0;
   }
   els.dailyBtn.classList.remove('mode-active');
-  els.freeBtn.classList.add('mode-active');
+  els.freeBtn.classList.toggle('mode-active', shotName !== 'play');
+  els.blitzBtn.classList.toggle('mode-active', shotName === 'play');
   if (shotName === 'how') {
     // Mid-typing frame: next guess ready, feedback readable, ring on the map.
     els.input.value = 'cake';
@@ -458,9 +584,23 @@ if (shotName) {
     const first = game.guesses[0];
     showMessage(els.message, feedbackLine(game, first), 'info');
   } else if (shotName === 'play') {
-    // The compass hint at work: its bearing just narrowed five words to two.
-    const text = applyHint(game, 'compass');
-    showMessage(els.message, `${text} (−100 points)`, 'info');
+    // A blitz mid-sprint: two words charted, the third nearly cornered.
+    blitz = {
+      endsAt: Date.now() + 84_000,
+      score: 285,
+      found: [
+        { word: 'rocket', guesses: 4, points: 140 },
+        { word: 'banana', guesses: 3, points: 145 },
+      ],
+      used: new Set(['rocket', 'banana', game.target.word]),
+      dealt: 3,
+      over: false,
+      partial: 0,
+      partialWord: null,
+      newBest: false,
+    };
+    const last = game.guesses[game.guesses.length - 1];
+    showMessage(els.message, feedbackLine(game, last), 'good');
   } else if (game.guesses.length > 0) {
     const last = game.guesses[game.guesses.length - 1];
     showMessage(els.message, feedbackLine(game, last), last.correct ? 'good' : 'info');

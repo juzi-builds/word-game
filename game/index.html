@@ -23,6 +23,7 @@
   <div class="mode-switch" role="group" aria-label="Game mode">
     <button type="button" id="mode-daily" class="mode-btn mode-active">Daily Atlas</button>
     <button type="button" id="mode-free" class="mode-btn">Free Play</button>
+    <button type="button" id="mode-blitz" class="mode-btn">⚡ Blitz</button>
   </div>
 </header>
 
@@ -31,10 +32,10 @@
     <section class="howto" aria-label="How to play">
       <h2>How to play</h2>
       <ol>
-        <li>A secret word hides on this <strong>atlas of meaning</strong> — near its kin, far from strangers. <em>dog</em> lives beside <em>cat</em>; <em>computer</em> is oceans away.</li>
+        <li>A secret word hides on this <strong>atlas of meaning</strong>, near its kin. <em>dog</em> lives beside <em>cat</em>; <em>computer</em> is oceans away.</li>
         <li><strong>Type any charted word</strong>, press <kbd>Enter</kbd>. Your guess drops a glowing <strong>ring-band</strong>: the hidden word lies <strong>inside it</strong>, at that meaning-distance.</li>
         <li>Bands cross in lens-shaped patches. <strong>Three or four corner the word</strong> to a handful of names. Spread early guesses wide, like a surveyor.</li>
-        <li>Find it in <strong>12 guesses</strong>. <strong>Trails</strong> and speed earn bonuses; hints cost points. Every find charts <strong>your atlas</strong> (★ n/256).</li>
+        <li>Find it in <strong>12 guesses</strong>. <strong>Trails</strong> and speed earn bonuses; hints cost points. Every find charts <strong>your atlas</strong> (★ n/256). <strong>Blitz</strong>: three minutes, as many words as you can.</li>
       </ol>
       <p class="controls-line">Controls: type · arrow keys pick · <kbd>Enter</kbd> guess · click a chip.</p>
     </section>
@@ -45,6 +46,7 @@
         <span id="guess-pips" class="pips"></span>
         <span id="round-timer" class="round-timer" aria-label="Round time">⏱ 0:00</span>
       </div>
+      <p id="blitz-status" class="blitz-status" hidden></p>
       <div class="input-wrap">
         <input id="guess-input" type="text" placeholder="Type a charted word… e.g. ocean" autocomplete="off" aria-label="Your guess">
         <ul id="suggestions" class="suggestions" hidden></ul>

@@ -36,6 +36,13 @@ export function winChime() {
   } catch { /* as above */ }
 }
 
+/** A short tick for the last seconds of a blitz. */
+export function tickBlip() {
+  try {
+    tone(880, 0, 0.06, 'square', 0.05);
+  } catch { /* as above */ }
+}
+
 /** A low, kind thud for a word that is not charted. */
 export function refuseThud() {
   try {

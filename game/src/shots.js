@@ -3,11 +3,11 @@
 // an honest moment of the game, and the same scene always gives the same frame.
 
 import { WORD_BY_NAME } from './atlas-data.js';
-import { createGame, submitGuess } from './game-state.js';
+import { applyHint, createGame, submitGuess } from './game-state.js';
 
 /** Play a fixed list of guesses against a fixed hidden word, clock pinned. */
-function stagedRound(targetWord, guesses, elapsedMs) {
-  const game = createGame(WORD_BY_NAME.get(targetWord), 'free', { elapsedMs });
+function stagedRound(targetWord, guesses, elapsedMs, mode = 'free') {
+  const game = createGame(WORD_BY_NAME.get(targetWord), mode, { elapsedMs });
   for (const word of guesses) submitGuess(game, word);
   return game;
 }
@@ -15,20 +15,26 @@ function stagedRound(targetWord, guesses, elapsedMs) {
 /**
  * The four scenes tell one round's story — the hidden word is whale:
  * - how: one ring on the map and the next guess being typed, controls live.
- * - play: two anchor guesses in, six words still inside both bands.
+ * - play: a blitz mid-sprint — two words charted, the third cornered to two
+ *   names with the clock running.
  * - cover: four bands cross by the water and corner the word to two names;
  *   wide anchors earn the triangulation bonus, the trail climbs live to ×3.
- * - play: two bands and a compass bearing corner the word — hints at work.
- * - win: the word found in 1:36, star on the map, score itemised.
+ * - win: the word found in 1:36 after a compass bearing, star on the map,
+ *   score itemised down to the hint.
  */
 export function stageShot(name) {
   switch (name) {
     case 'cover':
       return stagedRound('whale', ['computer', 'cake', 'dog', 'fish'], 74_000);
     case 'play':
-      return stagedRound('whale', ['dog', 'cake'], 38_000);
-    case 'win':
-      return stagedRound('whale', ['computer', 'cake', 'dog', 'fish', 'whale'], 96_000);
+      return stagedRound('whale', ['computer', 'cake', 'fish'], 52_000, 'blitz');
+    case 'win': {
+      const game = stagedRound('whale', ['computer', 'cake', 'dog'], 96_000);
+      applyHint(game, 'compass');
+      submitGuess(game, 'fish');
+      submitGuess(game, 'whale');
+      return game;
+    }
     case 'how':
     default:
       return stagedRound('whale', ['dog'], 12_000);

@@ -17,7 +17,10 @@ bonus for a fast finish — all itemised on the end screen next to your
 best-rounds leaderboard. Every word you find is charted in your personal
 atlas collection (★ n/256, starred in the word list) — collect them all.
 Daily word with a streak (one attempt a day, kept
-between visits), free play, a browsable word atlas for planning anchors,
+between visits), free play, and **Blitz** — a three-minute sprint to chart
+as many words as you can (faster finds score more, partial credit for the
+word in progress when time runs out, best blitz remembered). A browsable
+word atlas for planning anchors,
 clickable candidate dots on the map, warmth feedback on every guess, a
 round clock, and costly hints that truly narrow the field.
 
@@ -39,8 +42,11 @@ round clock, and costly hints that truly narrow the field.
   average 4.96 guesses, worst case 11 — so every round is winnable with
   good surveying and tense without it.
 - **Retention loops:** a daily word with a streak and one persistent
-  attempt, best-rounds leaderboard, and an atlas collection (★ n/256) that
-  charts every word you have ever found.
+  attempt, best-rounds leaderboard, an atlas collection (★ n/256) that
+  charts every word you have ever found, and Blitz — a 3-minute sprint
+  mode (100 + 5 per unused guess per find, half-closeness partial credit
+  at the buzzer, best blitz saved) for players who want the same rings
+  at speed.
 - **Readable feedback:** closeness is continuous (0–100% from true
   distance) and always shown as text with a warmth word, never colour
   alone; the candidate count and clickable dots show the bands converging.
