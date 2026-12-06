@@ -3,7 +3,7 @@
 // game-state.js; this file only connects them to the page.
 
 import { WORDS, WORD_BY_NAME, dailyTarget, targetPool } from './atlas-data.js';
-import { applyHint, createGame, feedbackLine, formatElapsed, giveUp, submitGuess } from './game-state.js';
+import { applyHint, createGame, feedbackLine, formatElapsed, giveUp, scoreBreakdownFor, scoreForWin, submitGuess } from './game-state.js';
 import { renderAtlas } from './map-view.js';
 import { renderBrowse, renderCandidates, renderEndScreen, renderGuessPips, renderHeader, renderHistory, renderSuggestions, shareText, showMessage } from './ui.js';
 import { guessBlip, refuseThud, winChime } from './sound.js';
@@ -24,6 +24,7 @@ const els = {
   trail: document.getElementById('trail-chip'),
   atlas: document.getElementById('atlas-chip'),
   timer: document.getElementById('round-timer'),
+  hintCompass: document.getElementById('hint-compass'),
   hintZone: document.getElementById('hint-zone'),
   hintLetter: document.getElementById('hint-letter'),
   giveUp: document.getElementById('give-up'),
@@ -54,8 +55,15 @@ function clearSuggestions() {
   renderSuggestions(els.suggestions, [], 0);
 }
 
+// Screenshot scenes (?shot=) stage a lived-in profile in memory only, so
+// opening one can never overwrite a real player's saved data.
+let leaderboardOverride = null;
+let foundOverride = null;
+let streakOverride = null;
+
 /** Your five best rounds on this device: { word, score, guesses, elapsedMs, mode }. */
 function loadLeaderboard() {
+  if (leaderboardOverride) return leaderboardOverride;
   try {
     const parsed = JSON.parse(localStorage.getItem(LEADERBOARD_KEY));
     return Array.isArray(parsed) ? parsed : [];
@@ -83,6 +91,7 @@ function recordWin(game) {
 
 /** Words this player has ever found: their personal atlas collection. */
 function loadFound() {
+  if (foundOverride) return new Set(foundOverride);
   try {
     const parsed = JSON.parse(localStorage.getItem(FOUND_KEY));
     return new Set(Array.isArray(parsed) ? parsed.filter((w) => WORD_BY_NAME.has(w)) : []);
@@ -127,6 +136,7 @@ function recordDailyWin() {
 }
 
 function currentStreak() {
+  if (streakOverride != null) return streakOverride;
   const streak = loadStreak();
   const today = todayText();
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
@@ -175,6 +185,10 @@ function restoreDaily() {
     if (record.status === 'given-up' && restored.status === 'playing') giveUp(restored);
     if (restored.status !== 'playing') restored.elapsedMs = record.elapsedMs;
     if (restored.status === 'won') {
+      // The replay scored the win before the banked clock was applied;
+      // recompute so the restored end screen keeps its speed bonus.
+      restored.scoreBreakdown = scoreBreakdownFor(restored);
+      restored.score = scoreForWin(restored);
       restored.atlasCount = loadFound().size;
       restored.streakCount = currentStreak();
     }
@@ -192,6 +206,7 @@ function refresh() {
   renderCandidates(els.candidates, game);
   renderHeader(els, game, currentStreak(), loadFound().size);
   if (browseOpen) renderBrowse(els.browse, game, loadFound());
+  els.hintCompass.disabled = game.status !== 'playing' || Boolean(game.hintsUsed.compass) || game.guesses.length === 0;
   els.hintZone.disabled = game.status !== 'playing' || game.hintsUsed.zone;
   els.hintLetter.disabled = game.status !== 'playing' || game.hintsUsed.letter;
   els.giveUp.disabled = game.status !== 'playing';
@@ -372,6 +387,11 @@ els.browse.addEventListener('click', (event) => {
   els.input.focus();
 });
 
+els.hintCompass.addEventListener('click', () => {
+  const text = applyHint(game, 'compass');
+  if (text) { saveDaily(); showMessage(els.message, `${text} (−100 points)`, 'info'); refresh(); }
+});
+
 els.hintZone.addEventListener('click', () => {
   const text = applyHint(game, 'zone');
   if (text) { saveDaily(); showMessage(els.message, `${text} (−150 points)`, 'info'); refresh(); }
@@ -411,23 +431,20 @@ els.freeBtn.addEventListener('click', () => startRound('free'));
 const shotName = new URLSearchParams(location.search).get('shot');
 if (shotName) {
   game = stageShot(shotName);
-  // A lived-in atlas collection for the header chip; the win scene charts whale.
-  const foundFixture = ['rainbow', 'rocket', 'penguin', 'dog', 'cake', 'ocean'];
+  // A lived-in profile for the screenshots, held in memory only: a streak,
+  // an atlas collection, and (for the win scene) a best-rounds list.
+  streakOverride = 4;
+  foundOverride = ['rainbow', 'rocket', 'penguin', 'dog', 'cake', 'ocean'];
   if (shotName === 'win') {
-    foundFixture.push(game.target.word);
+    foundOverride.push(game.target.word);
     game.newAtlasEntry = true;
-  }
-  try { localStorage.setItem(FOUND_KEY, JSON.stringify(foundFixture)); } catch { /* ignore */ }
-  if (shotName === 'win') game.atlasCount = loadFound().size;
-  if (shotName === 'win') {
-    // A lived-in best-rounds list for the end screen, this round on top.
-    const fixture = [
+    game.atlasCount = foundOverride.length;
+    leaderboardOverride = [
       { word: game.target.word, score: game.score, guesses: game.guesses.length, elapsedMs: game.elapsedMs, mode: 'Free Play' },
       { word: 'rainbow', score: 845, guesses: 6, elapsedMs: 132000, mode: 'Daily' },
-      { word: 'volcano', score: 790, guesses: 7, elapsedMs: 204000, mode: 'Free Play' },
+      { word: 'rocket', score: 790, guesses: 7, elapsedMs: 204000, mode: 'Free Play' },
       { word: 'penguin', score: 655, guesses: 9, elapsedMs: 261000, mode: 'Daily' },
     ];
-    try { localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(fixture)); } catch { /* ignore */ }
     leaderboardHighlight = 0;
   }
   els.dailyBtn.classList.remove('mode-active');
@@ -440,6 +457,10 @@ if (shotName) {
     els.suggestions.hidden = true;
     const first = game.guesses[0];
     showMessage(els.message, feedbackLine(game, first), 'info');
+  } else if (shotName === 'play') {
+    // The compass hint at work: its bearing just narrowed five words to two.
+    const text = applyHint(game, 'compass');
+    showMessage(els.message, `${text} (−100 points)`, 'info');
   } else if (game.guesses.length > 0) {
     const last = game.guesses[game.guesses.length - 1];
     showMessage(els.message, feedbackLine(game, last), last.correct ? 'good' : 'info');

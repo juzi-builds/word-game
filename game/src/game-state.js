@@ -10,6 +10,7 @@ import { WORD_BY_NAME, WORDS, distanceBetween, zoneById } from './atlas-data.js'
 export const MAX_GUESSES = 12;
 export const HINT_ZONE_COST = 150;
 export const HINT_LETTER_COST = 200;
+export const HINT_COMPASS_COST = 100;
 export const TRIANGULATION_BONUS = 100;
 /** One ring-mark: distances are reported in bands this wide, in map units. */
 export const RING_BAND = 10;
@@ -32,7 +33,7 @@ export function createGame(target, mode, options = {}) {
     target,
     mode,
     guesses: [], // { word, x, y, zone, distance, closeness, correct }
-    hintsUsed: { zone: false, letter: false },
+    hintsUsed: { zone: false, letter: false, compass: null },
     status: 'playing', // 'playing' | 'won' | 'lost' | 'given-up'
     score: 0,
     scoreBreakdown: null,
@@ -157,7 +158,17 @@ export function remainingCandidates(game) {
       (g) => bandIndexOf(distanceBetween(candidate, g)) === g.band,
     ))
     .filter((candidate) => !game.hintsUsed.zone || candidate.zone === game.target.zone)
-    .filter((candidate) => !game.hintsUsed.letter || candidate.word[0] === game.target.word[0]);
+    .filter((candidate) => !game.hintsUsed.letter || candidate.word[0] === game.target.word[0])
+    .filter((candidate) => {
+      const compass = game.hintsUsed.compass;
+      if (!compass) return true;
+      const anchor = WORD_BY_NAME.get(compass.anchor);
+      const dx = candidate.x - anchor.x;
+      const dy = candidate.y - anchor.y;
+      const xOk = compass.dxSign === 0 || Math.sign(dx) === compass.dxSign || Math.abs(dx) <= 2;
+      const yOk = compass.dySign === 0 || Math.sign(dy) === compass.dySign || Math.abs(dy) <= 2;
+      return xOk && yOk;
+    });
 }
 
 /** The player's closest guess so far, or null before the first guess. */
@@ -184,7 +195,9 @@ export function scoreForWin(game) {
 
 /** The win score, itemised: what the end screen shows the player. */
 export function scoreBreakdownFor(game) {
-  const hintCost = (game.hintsUsed.zone ? HINT_ZONE_COST : 0) + (game.hintsUsed.letter ? HINT_LETTER_COST : 0);
+  const hintCost = (game.hintsUsed.zone ? HINT_ZONE_COST : 0)
+    + (game.hintsUsed.letter ? HINT_LETTER_COST : 0)
+    + (game.hintsUsed.compass ? HINT_COMPASS_COST : 0);
   const breakdown = {
     base: 1000,
     guessPenalty: 70 * (game.guesses.length - 1),
@@ -200,9 +213,22 @@ export function scoreBreakdownFor(game) {
   return breakdown;
 }
 
-/** Buy a hint ('zone' or 'letter'); returns the revealed text, or null if spent. */
+/** Buy a hint ('zone', 'letter' or 'compass'); returns the revealed text, or null if spent. */
 export function applyHint(game, kind) {
   if (game.status !== 'playing' || game.hintsUsed[kind]) return null;
+  if (kind === 'compass') {
+    const anchor = bestGuess(game);
+    if (!anchor) return null; // a compass needs a ring to take a bearing from
+    const dx = game.target.x - anchor.x;
+    const dy = game.target.y - anchor.y;
+    game.hintsUsed.compass = { anchor: anchor.word, dxSign: Math.sign(dx), dySign: Math.sign(dy) };
+    const northSouth = dy < 0 ? 'north' : 'south';
+    const eastWest = dx < 0 ? 'west' : 'east';
+    const direction = Math.abs(dx) <= 2 ? `due ${northSouth}`
+      : Math.abs(dy) <= 2 ? `due ${eastWest}`
+        : `${northSouth}${eastWest}`;
+    return `Compass: from ${anchor.word}, the hidden word lies ${direction}.`;
+  }
   game.hintsUsed[kind] = true;
   if (kind === 'zone') {
     const zone = zoneById(game.target.zone);

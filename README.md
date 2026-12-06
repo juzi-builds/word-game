@@ -21,6 +21,32 @@ between visits), free play, a browsable word atlas for planning anchors,
 clickable candidate dots on the map, warmth feedback on every guess, a
 round clock, and costly hints that truly narrow the field.
 
+## Design notes
+
+- **The twist is meaning, not letters.** Most word games shuffle spelling;
+  Lexis Atlas turns *semantic distance* into the mechanic. Every guess is a
+  surveyor's ring-band, and winning is triangulation — wide anchors first,
+  then closing rings. The map is hand-curated so the promise holds: 256
+  common words in 8 regions, each beside its kin (sun beside star, watch
+  beside clock, water beside ocean), verified pair by pair.
+- **Scoring rewards craft, and says so.** Triangulation (+100 for three
+  wide anchors), trail bonuses for guesses that keep landing closer, and a
+  speed bonus are itemised on the end screen, so a player sees exactly what
+  each choice earned. Three hints (compass bearing −100, region −150,
+  first letter −200) genuinely narrow the candidate set.
+- **Balance is proven, not hoped.** A greedy solver (spread anchors, then
+  minimax band splits) finds all 256 targets within the 12-guess budget —
+  average 4.96 guesses, worst case 11 — so every round is winnable with
+  good surveying and tense without it.
+- **Retention loops:** a daily word with a streak and one persistent
+  attempt, best-rounds leaderboard, and an atlas collection (★ n/256) that
+  charts every word you have ever found.
+- **Readable feedback:** closeness is continuous (0–100% from true
+  distance) and always shown as text with a warmth word, never colour
+  alone; the candidate count and clickable dots show the bands converging.
+  Fully keyboard-playable, focus rings visible, reduced-motion honoured,
+  mobile layout included. No network, no build step.
+
 ## Run it
 
 ```sh

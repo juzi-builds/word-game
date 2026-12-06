@@ -170,12 +170,19 @@ function drawTargetStar(svg, game) {
   });
   svg.appendChild(star);
   // Southern stars label above, so the end panel never hides the name;
+  // mid-map stars label beside the star, clear of the panel's top edge;
   // edge stars anchor inward so the name stays on the map.
-  const anchor = x < 10 ? 'start' : x > 90 ? 'end' : 'middle';
-  const labelX = anchor === 'start' ? Math.max(1.2, x - 2) : anchor === 'end' ? Math.min(98.8, x + 2) : x;
+  let anchor = x < 10 ? 'start' : x > 90 ? 'end' : 'middle';
+  let labelX = anchor === 'start' ? Math.max(1.2, x - 2) : anchor === 'end' ? Math.min(98.8, x + 2) : x;
+  let labelY = Math.min(97.5, y > 45 ? y - 4.6 : y + 5.6);
+  if (y >= 35 && y <= 50) {
+    anchor = x < 60 ? 'start' : 'end';
+    labelX = anchor === 'start' ? x + 3.6 : x - 3.6;
+    labelY = y + 1.2;
+  }
   svg.appendChild(el('text', {
     x: labelX,
-    y: Math.min(97.5, y > 45 ? y - 4.6 : y + 5.6),
+    y: labelY,
     class: 'target-label',
     'text-anchor': anchor,
   }, word.toUpperCase()));
