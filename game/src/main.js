@@ -22,6 +22,7 @@ const els = {
   best: document.getElementById('best-chip'),
   bonus: document.getElementById('bonus-chip'),
   trail: document.getElementById('trail-chip'),
+  atlas: document.getElementById('atlas-chip'),
   timer: document.getElementById('round-timer'),
   hintZone: document.getElementById('hint-zone'),
   hintLetter: document.getElementById('hint-letter'),
@@ -36,6 +37,7 @@ const els = {
 const STREAK_KEY = 'lexis-atlas-streak';
 const LEADERBOARD_KEY = 'lexis-atlas-best-rounds';
 const DAILY_KEY = 'lexis-atlas-daily';
+const FOUND_KEY = 'lexis-atlas-found';
 let game = null;
 let activeSuggestion = 0;
 let currentMatches = [];
@@ -77,6 +79,27 @@ function recordWin(game) {
   const trimmed = board.slice(0, 5);
   try { localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(trimmed)); } catch { /* private mode */ }
   return trimmed.indexOf(entry);
+}
+
+/** Words this player has ever found: their personal atlas collection. */
+function loadFound() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(FOUND_KEY));
+    return new Set(Array.isArray(parsed) ? parsed.filter((w) => WORD_BY_NAME.has(w)) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** Chart a found word in the collection; reports whether it is new and the total. */
+function recordFound(word) {
+  const found = loadFound();
+  const isNew = !found.has(word);
+  if (isNew) {
+    found.add(word);
+    try { localStorage.setItem(FOUND_KEY, JSON.stringify([...found])); } catch { /* private mode */ }
+  }
+  return { isNew, count: found.size };
 }
 
 function todayText() {
@@ -151,6 +174,10 @@ function restoreDaily() {
     for (const word of record.guesses) submitGuess(restored, word);
     if (record.status === 'given-up' && restored.status === 'playing') giveUp(restored);
     if (restored.status !== 'playing') restored.elapsedMs = record.elapsedMs;
+    if (restored.status === 'won') {
+      restored.atlasCount = loadFound().size;
+      restored.streakCount = currentStreak();
+    }
   }
   return restored;
 }
@@ -163,8 +190,8 @@ function refresh() {
   renderHistory(els.history, game);
   renderGuessPips(els.pips, game);
   renderCandidates(els.candidates, game);
-  renderHeader(els, game, currentStreak());
-  if (browseOpen) renderBrowse(els.browse, game);
+  renderHeader(els, game, currentStreak(), loadFound().size);
+  if (browseOpen) renderBrowse(els.browse, game, loadFound());
   els.hintZone.disabled = game.status !== 'playing' || game.hintsUsed.zone;
   els.hintLetter.disabled = game.status !== 'playing' || game.hintsUsed.letter;
   els.giveUp.disabled = game.status !== 'playing';
@@ -248,7 +275,10 @@ function playGuess(word) {
   saveDaily();
   if (guess.correct) {
     winChime();
-    if (game.mode === 'daily') recordDailyWin();
+    if (game.mode === 'daily') game.streakCount = recordDailyWin();
+    const charted = recordFound(game.target.word);
+    game.newAtlasEntry = charted.isNew;
+    game.atlasCount = charted.count;
     leaderboardHighlight = recordWin(game);
     showMessage(els.message, feedbackLine(game, guess), 'good');
   } else {
@@ -328,7 +358,7 @@ els.browseToggle.addEventListener('click', () => {
   els.browse.hidden = !browseOpen;
   els.history.hidden = browseOpen;
   els.browseToggle.textContent = browseOpen ? 'Show rings' : 'Browse words';
-  if (browseOpen) renderBrowse(els.browse, game);
+  if (browseOpen) renderBrowse(els.browse, game, loadFound());
 });
 
 els.browse.addEventListener('click', (event) => {
@@ -381,6 +411,14 @@ els.freeBtn.addEventListener('click', () => startRound('free'));
 const shotName = new URLSearchParams(location.search).get('shot');
 if (shotName) {
   game = stageShot(shotName);
+  // A lived-in atlas collection for the header chip; the win scene charts whale.
+  const foundFixture = ['rainbow', 'rocket', 'penguin', 'dog', 'cake', 'ocean'];
+  if (shotName === 'win') {
+    foundFixture.push(game.target.word);
+    game.newAtlasEntry = true;
+  }
+  try { localStorage.setItem(FOUND_KEY, JSON.stringify(foundFixture)); } catch { /* ignore */ }
+  if (shotName === 'win') game.atlasCount = loadFound().size;
   if (shotName === 'win') {
     // A lived-in best-rounds list for the end screen, this round on top.
     const fixture = [

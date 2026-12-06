@@ -14,7 +14,9 @@ Spread your first guesses like a surveyor, watch the bands converge, and find
 it within 12 guesses. Scoring rewards craft: a triangulation bonus for wide
 anchors, a trail bonus for guesses that keep landing closer, and a speed
 bonus for a fast finish — all itemised on the end screen next to your
-best-rounds leaderboard. Daily word with a streak (one attempt a day, kept
+best-rounds leaderboard. Every word you find is charted in your personal
+atlas collection (★ n/256, starred in the word list) — collect them all.
+Daily word with a streak (one attempt a day, kept
 between visits), free play, a browsable word atlas for planning anchors,
 clickable candidate dots on the map, warmth feedback on every guess, a
 round clock, and costly hints that truly narrow the field.

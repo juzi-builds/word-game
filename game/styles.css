@@ -40,26 +40,27 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   color: var(--gold);
 }
 
-.tagline { margin: 1px 0 0; font-size: 13.5px; color: var(--ink-dim); max-width: 400px; }
+.tagline { margin: 1px 0 0; font-size: 13.5px; color: var(--ink-dim); max-width: 330px; }
 
-.header-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.header-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
 
 .chip {
   background: var(--panel);
   border: 1px solid var(--panel-edge);
   border-radius: 999px;
-  padding: 5px 10px;
-  font-size: 12.5px;
+  padding: 5px 8px;
+  font-size: 12px;
   color: var(--ink-dim);
   white-space: nowrap;
   text-align: center;
 }
 
 /* Fixed chip widths: the header never rearranges mid-round. */
-#streak-chip { min-width: 108px; }
-#best-chip { min-width: 118px; }
-#bonus-chip { min-width: 196px; }
-#trail-chip { min-width: 128px; }
+#streak-chip { min-width: 96px; }
+#best-chip { min-width: 104px; }
+#bonus-chip { min-width: 170px; }
+#trail-chip { min-width: 116px; }
+#atlas-chip { min-width: 94px; }
 
 .chip.bonus-on { color: #10233a; background: var(--gold); border-color: var(--gold); font-weight: 700; }
 
@@ -231,6 +232,7 @@ kbd {
 }
 .browse-word:hover:not(:disabled) { border-color: var(--gold); }
 .browse-word.spent { opacity: 0.35; text-decoration: line-through; cursor: default; }
+.browse-word.found { color: var(--gold); border-color: rgba(255, 199, 95, 0.45); }
 
 .history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 
@@ -274,8 +276,8 @@ kbd {
   letter-spacing: 0.35px;
   fill: rgba(234, 246, 255, 0.92);
   paint-order: stroke;
-  stroke: rgba(11, 22, 34, 0.75);
-  stroke-width: 0.55px;
+  stroke: rgba(11, 22, 34, 0.88);
+  stroke-width: 0.85px;
   pointer-events: none;
 }
 
@@ -373,6 +375,7 @@ kbd {
 .end-word { font-size: 16.5px; margin: 2px 0; }
 .end-word strong { color: var(--gold); text-transform: uppercase; letter-spacing: 1px; }
 .end-stats { font-size: 14.5px; margin: 3px 0; }
+.end-atlas { font-size: 13.5px; color: var(--gold); margin: 2px 0 0; font-weight: 600; }
 .end-path { font-size: 12.5px; color: var(--ink-dim); margin: 4px 0 8px; line-height: 1.45; }
 .end-actions { display: flex; gap: 10px; justify-content: center; }
 

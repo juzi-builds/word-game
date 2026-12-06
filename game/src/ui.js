@@ -83,8 +83,9 @@ export function showMessage(el, text, kind = 'info') {
 }
 
 /** The score, streak and mode readouts in the header. */
-export function renderHeader(els, game, streak) {
+export function renderHeader(els, game, streak, foundCount = 0) {
   els.streak.textContent = streak > 0 ? `🔥 ${streak}-day streak` : 'No streak yet';
+  if (els.atlas) els.atlas.textContent = `★ Atlas ${foundCount}/${WORDS.length}`;
   const best = bestGuess(game);
   els.best.textContent = best ? `Best: ${best.word} ${best.closeness}%` : 'Best: —';
   const bonus = triangulationBonus(game);
@@ -145,6 +146,7 @@ export function renderEndScreen(panelEl, game, leaderboard = [], highlightIndex 
     <p class="end-stats">${won
       ? `Found in ${game.guesses.length} ${game.guesses.length === 1 ? 'guess' : 'guesses'} · ${formatElapsed(game.elapsedMs)} · ${ratingTitle(game)}`
       : `Best guess: ${bestGuess(game) ? `${bestGuess(game).word} at ${bestGuess(game).closeness}%` : 'none'}`}</p>
+    ${won && game.atlasCount != null ? `<p class="end-atlas">${game.newAtlasEntry ? `★ New atlas entry — ${game.atlasCount} of ${WORDS.length} charted` : `Atlas: ${game.atlasCount} of ${WORDS.length} charted`}${game.mode === 'daily' && game.streakCount > 0 ? ` · 🔥 ${game.streakCount}-day streak` : ''}</p>` : ''}
     <div class="end-columns">
       ${won ? breakdownHtml(game) : ''}
       ${leaderboardHtml(leaderboard, highlightIndex)}
@@ -161,7 +163,8 @@ export function renderEndScreen(panelEl, game, leaderboard = [], highlightIndex 
 export function shareText(game) {
   const rings = game.guesses.map((g) => (g.correct ? '⭐' : g.closeness >= 80 ? '🔴' : g.closeness >= 50 ? '🟠' : '🔵')).join('');
   const trail = game.trail.banked > 0 ? ` · trail +${game.trail.banked}` : '';
-  return `Lexis Atlas ${game.mode === 'daily' ? '(daily)' : ''} — ${game.status === 'won' ? `found “${game.target.word}” in ${game.guesses.length}` : `missed “${game.target.word}”`}\n${rings}\nScore ${game.score} · ${formatElapsed(game.elapsedMs)}${trail} · ${ratingTitle(game)}`;
+  const atlas = game.status === 'won' && game.atlasCount != null ? ` · atlas ${game.atlasCount}/${WORDS.length}` : '';
+  return `Lexis Atlas ${game.mode === 'daily' ? '(daily)' : ''} — ${game.status === 'won' ? `found “${game.target.word}” in ${game.guesses.length}` : `missed “${game.target.word}”`}\n${rings}\nScore ${game.score} · ${formatElapsed(game.elapsedMs)}${trail}${atlas} · ${ratingTitle(game)}`;
 }
 
 /**
@@ -169,7 +172,7 @@ export function shareText(game) {
  * anchors instead of guessing what vocabulary exists. Clicking a word puts
  * it in the guess box; guessed words are marked spent.
  */
-export function renderBrowse(el, game) {
+export function renderBrowse(el, game, found = new Set()) {
   el.replaceChildren();
   const guessed = new Set(game.guesses.map((g) => g.word));
   for (const zone of ZONES) {
@@ -184,8 +187,8 @@ export function renderBrowse(el, game) {
       if (wordZone !== zone.id) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = guessed.has(word) ? 'browse-word spent' : 'browse-word';
-      btn.textContent = word;
+      btn.className = `browse-word${guessed.has(word) ? ' spent' : ''}${found.has(word) ? ' found' : ''}`;
+      btn.textContent = found.has(word) ? `★ ${word}` : word;
       btn.dataset.browseWord = word;
       btn.disabled = guessed.has(word) || game.status !== 'playing';
       words.appendChild(btn);
